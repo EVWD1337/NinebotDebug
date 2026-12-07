@@ -4,10 +4,12 @@
         <item>恒归雨</item>
         <item>荧</item>
         <item>兵尐</item>
+        <item>LINGSHINs</item>
     </string-array>
     <string-array name="contributors_roles">
         <item>固件测试</item>
         <item>固件测试</item>
         <item>固件提供（FZ330）</item>
+        <item>固件提供（Cz90）</item>
     </string-array>
 </resources>

@@ -72,6 +72,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     private static final String FIRMWARE_MZMIX25 = "MZ MIX 25";
     private static final String FIRMWARE_F2Z_110 = "F2z 110";
     private static final String FIRMWARE_F2Z_110MAX = "F2z 110 Max";
+    private static final String FIRMWARE_CZ90 = "Cz90";
     private static final String DIS_STOCK_ASSET =
             "DIS_WMDLB25FKA0960_v601_blueEncrypt.bin";
     private static final String DIS_STOCK_SHA256 =
@@ -168,6 +169,15 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     private static final String F2Z_110MAX_DIS_2401_SPEED_SHA256 =
             "30f8b20f906e0fbe3b8988970099cb7aa4873ebe4c53358f57671ee8e0fb37e0";
     private static final int F2Z_110MAX_DIS_2401_ENCRYPTED_SIZE = 423320;
+    private static final String CZ90_DIS_STOCK_ASSET =
+            "CZ90_DIS_v1323_stock.bin";
+    private static final String CZ90_DIS_STOCK_SHA256 =
+            "9d214c1871fc2f4217e8e72eb7333d0ec6d1dfb6f70e89661e22c0fe2106c88d";
+    private static final String CZ90_DIS_SPEED_ASSET =
+            "CZ90_DIS_v1323_speed.bin";
+    private static final String CZ90_DIS_SPEED_SHA256 =
+            "657e0498c52c3b9372eb41b84afc8543b04ec82545c63aaaa23d6df0c9bae927";
+    private static final int CZ90_DIS_ENCRYPTED_SIZE = 438024;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable finishScanRunnable = this::finishScan;
@@ -1367,7 +1377,8 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
                 FIRMWARE_MMAX2_110P,
                 FIRMWARE_MZMIX25,
                 FIRMWARE_F2Z_110,
-                FIRMWARE_F2Z_110MAX
+                FIRMWARE_F2Z_110MAX,
+                FIRMWARE_CZ90
         };
         for (String profile : profiles) {
             boolean selected = profile.equals(selectedFirmware);
@@ -1600,6 +1611,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         if (isF2z110Profile()) {
             return "F2z 110 v865";
         }
+        if (isCz90Profile()) {
+            return "Cz90 DIS v1323";
+        }
         return "MZMIX2024";
     }
 
@@ -1621,6 +1635,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         }
         if (isF2z110Profile()) {
             return F2Z_110_DIS_STOCK_ASSET;
+        }
+        if (isCz90Profile()) {
+            return CZ90_DIS_STOCK_ASSET;
         }
         if (isMzMixProfile()) {
             return DIS_STOCK_ASSET;
@@ -1647,6 +1664,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         if (isF2z110Profile()) {
             return F2Z_110_DIS_STOCK_SHA256;
         }
+        if (isCz90Profile()) {
+            return CZ90_DIS_STOCK_SHA256;
+        }
         if (isMzMixProfile()) {
             return DIS_STOCK_SHA256;
         }
@@ -1671,6 +1691,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         }
         if (isF2z110Profile()) {
             return F2Z_110_DIS_SPEED_ASSET;
+        }
+        if (isCz90Profile()) {
+            return CZ90_DIS_SPEED_ASSET;
         }
         if (isMzMixProfile()) {
             return DIS_SPEED_ASSET;
@@ -1697,6 +1720,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         if (isF2z110Profile()) {
             return F2Z_110_DIS_SPEED_SHA256;
         }
+        if (isCz90Profile()) {
+            return CZ90_DIS_SPEED_SHA256;
+        }
         if (isMzMixProfile()) {
             return DIS_SPEED_SHA256;
         }
@@ -1721,6 +1747,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         }
         if (isF2z110Profile()) {
             return F2Z_110_DIS_ENCRYPTED_SIZE;
+        }
+        if (isCz90Profile()) {
+            return CZ90_DIS_ENCRYPTED_SIZE;
         }
         if (isMzMixProfile()) {
             return DIS_ENCRYPTED_SIZE;
@@ -1785,12 +1814,16 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         return FIRMWARE_F2Z_110MAX.equals(selectedFirmware);
     }
 
+    private boolean isCz90Profile() {
+        return FIRMWARE_CZ90.equals(selectedFirmware);
+    }
+
     private boolean isF2zProfile() {
         return isF2z110Profile() || isF2z110MaxProfile();
     }
 
     private boolean isThirdPartySpeedProfile() {
-        return isMmax2Profile() || isMzMix25Profile();
+        return isMmax2Profile() || isMzMix25Profile() || isCz90Profile();
     }
 
     private boolean hasTftFirmwareForSelection() {
@@ -1979,12 +2012,16 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
             targetProfile = FIRMWARE_MZ3_30;
         } else if ("36DC".equals(code)) {
             targetProfile = FIRMWARE_FZ330;
-        } else if ("2PDE".equals(code)) {
+        } else if ("2PDE".equals(code) || "2PDD".equals(code)) {
+            // Mz110 (2PDD) is vehicle-tested to flash the MZ MIX 25 stock and
+            // speed-unlock firmware, so it shares the same profile.
             targetProfile = FIRMWARE_MZMIX25;
         } else if ("1RDA".equals(code) || "1RDF".equals(code)) {
             targetProfile = FIRMWARE_MMAX2_110P;
         } else if ("0KDK".equals(code)) {
             targetProfile = FIRMWARE_F2Z_110;
+        } else if ("0MDA".equals(code)) {
+            targetProfile = FIRMWARE_CZ90;
         }
         if (targetProfile != null && !targetProfile.equals(selectedFirmware)) {
             selectedFirmware = targetProfile;
@@ -2199,6 +2236,10 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
                 return "F2z 110 Max DIS 2401 原厂";
             case "30f8b20f906e0fbe3b8988970099cb7aa4873ebe4c53358f57671ee8e0fb37e0":
                 return "F2z 110 Max DIS 2401 解速";
+            case CZ90_DIS_STOCK_SHA256:
+                return "Cz90 DIS v1323 原厂";
+            case CZ90_DIS_SPEED_SHA256:
+                return "Cz90 DIS v1323 显示解锁（第三方）";
             default:
                 return null;
         }
