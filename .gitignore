@@ -43,6 +43,8 @@ app/src/main/assets/*.bin
 !app/src/main/assets/NZMIX_DIS_v314_displayv4.bin
 !app/src/main/assets/NZMIX_DIS_v318_stock.bin
 !app/src/main/assets/F90M_DIS_v2_5_11_speed.bin
+!app/src/main/assets/FZ3_110_DIS_v14_1_11_stock.bin
+!app/src/main/assets/FZ3_110_DIS_v14_1_11_speed.bin
 firmware/
 
 # Runtime and diagnostics

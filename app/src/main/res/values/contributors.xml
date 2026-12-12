@@ -10,6 +10,7 @@
         <item>拾贰</item>
         <item>ErikaAlk</item>
         <item>Zeus</item>
+        <item>YuTong-dev</item>
     </string-array>
     <string-array name="contributors_roles">
         <item>固件测试</item>
@@ -21,5 +22,6 @@
         <item>固件提供（MZMAX2025）</item>
         <item>FZ330 TFT v2.5.15 原厂固件</item>
         <item>NZMIX DIS v3.14 displayv4 与 v3.18 原厂固件（第三方上传）</item>
+        <item>Fz3 110 车型适配与 DIS v14.1.11 固件</item>
     </string-array>
 </resources>
