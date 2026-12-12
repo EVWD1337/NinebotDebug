@@ -21,6 +21,8 @@ MZ3_30_TFT_v607_stock.bin
 MZ3_30_TFT_v607_egg.bin
 FZ330_DIS_61358_stock.bin
 FZ330_DIS_61358_speed_v4.bin
+FZ3_110_DIS_v14_1_11_stock.bin
+FZ3_110_DIS_v14_1_11_speed.bin
 MMAX2_110P_stock.bin
 MMAX2_110P_speed.bin
 MZMIX25_stock.bin
@@ -169,6 +171,26 @@ FZ330 TFT v2.5.15 stock OTA image is byte-for-byte identical to
 FZ330 profile reuses this payload instead of bundling a duplicate file. It is
 available as a stock TFT restore; it has not been tested by flashing an FZ330.
 FZ330 has no voltage-display or MZMIX2024 lighting image.
+
+The `Fz3 110` profile is selected automatically for vehicle code `36DB`.
+Its DIS pair is based on the official cloud OTA image v14.1.11 (`RAW 24X03`,
+internal build `15.15.6353`):
+
+```text
+FZ3_110_DIS_v14_1_11_stock.bin (412776 bytes)
+  SHA-256: 6517df9504977b51fd071415f57978ce337fef766abdae7f0cdf4d25277c25d4
+
+FZ3_110_DIS_v14_1_11_speed.bin (412776 bytes)
+  SHA-256: 50e9ca9994b63bfc79838fe1b64b61970be5cf5f5dddf9264849f0616ccc720e
+```
+
+`FZ3_110_DIS_v14_1_11_speed.bin` applies the same 4-byte display-limit branch
+patch (`ble.w -> b.w` at image offset `0x023556` and `ble -> b` at `0x023648`,
+bypassing the 25.099 km/h display clamp) as `FZ330_DIS_61358_speed_v4.bin`,
+updates the `RAW` image CRC-32 (`0x7b4f1eb2 -> 0xd3c6bb5b`), and has been
+verified on a `36DB` vehicle. Fz3 110 cloud TFT v607 is byte-for-byte identical
+to `MZ3_30_TFT_v607_stock.bin` and reuses that shared asset without duplicating
+it. Fz3 110 has no voltage-display or MZMIX2024 lighting image.
 
 The `Cz90` profile is selected automatically for vehicle code `0MDA`.
 Its two DIS assets are unchanged copies of the files supplied by LINGSHINs

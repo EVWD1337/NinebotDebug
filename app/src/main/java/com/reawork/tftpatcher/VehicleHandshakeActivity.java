@@ -57,6 +57,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     private static final String FIRMWARE_MZMAX2025 = "MZMAX2025";
     private static final String FIRMWARE_MZ3_30 = "MZ3 30";
     private static final String FIRMWARE_FZ330 = "FZ330";
+    private static final String FIRMWARE_FZ3_110 = "Fz3 110";
     private static final String FIRMWARE_MMAX2_110P = "Mmax2 110P";
     private static final String FIRMWARE_MZMIX25 = "MZ MIX 25";
     private static final String FIRMWARE_F2Z_110 = "F2z 110";
@@ -122,6 +123,15 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     private static final String FZ330_DIS_SPEED_SHA256 =
             "911364703f9833233b3b25f21ce02428cae53942d85f029fe1f1bcb85bf0f7f0";
     private static final int FZ330_DIS_ENCRYPTED_SIZE = 404728;
+    private static final String FZ3_110_DIS_STOCK_ASSET =
+            "FZ3_110_DIS_v14_1_11_stock.bin";
+    private static final String FZ3_110_DIS_STOCK_SHA256 =
+            "6517df9504977b51fd071415f57978ce337fef766abdae7f0cdf4d25277c25d4";
+    private static final String FZ3_110_DIS_SPEED_ASSET =
+            "FZ3_110_DIS_v14_1_11_speed.bin";
+    private static final String FZ3_110_DIS_SPEED_SHA256 =
+            "50e9ca9994b63bfc79838fe1b64b61970be5cf5f5dddf9264849f0616ccc720e";
+    private static final int FZ3_110_DIS_ENCRYPTED_SIZE = 412776;
     private static final String MMAX2_110P_STOCK_ASSET =
             "MMAX2_110P_stock.bin";
     private static final String MMAX2_110P_STOCK_SHA256 =
@@ -818,7 +828,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     private void showFirmwarePopup() {
         if (otaInProgress || lightCommandInProgress) return;
         String[] models = {FIRMWARE_MZMIX_V1, FIRMWARE_MZMIX_V2, FIRMWARE_MZMAX2025,
-                FIRMWARE_MZ3_30, FIRMWARE_FZ330, FIRMWARE_MMAX2_110P,
+                FIRMWARE_MZ3_30, FIRMWARE_FZ330, FIRMWARE_FZ3_110, FIRMWARE_MMAX2_110P,
                 FIRMWARE_MZMIX25, FIRMWARE_F2Z_110, FIRMWARE_F2Z_110MAX,
                 FIRMWARE_CZ90, FIRMWARE_NZMIX, FIRMWARE_F90M};
         int selected = java.util.Arrays.asList(models).indexOf(selectedFirmware);
@@ -939,6 +949,8 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
                     ? "TFT · 彩屏仪表\n写入临时固件 · v342"
                     : isFz330Profile()
                     ? "TFT · FZ330\n恢复原厂固件 · v2.5.15"
+                    : isFz3110Profile()
+                    ? "TFT · Fz3 110\n恢复原厂固件 · v607"
                     : isMzMax2025Profile()
                     ? "TFT · MZMAX2025\nv607 共用载荷 · 静态匹配"
                     : isMz3Profile()
@@ -1007,6 +1019,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         if (isFz330Profile()) {
             return "FZ330 DIS 61358";
         }
+        if (isFz3110Profile()) {
+            return "Fz3 110 DIS v14.1.11";
+        }
         if (isMmax2Profile()) {
             return "Mmax2 110P v6.4.1";
         }
@@ -1040,6 +1055,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         }
         if (isFz330Profile()) {
             return FZ330_DIS_STOCK_ASSET;
+        }
+        if (isFz3110Profile()) {
+            return FZ3_110_DIS_STOCK_ASSET;
         }
         if (isMz3Profile()) {
             return MZ3_30_ORIGINAL_ASSET;
@@ -1078,6 +1096,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         if (isFz330Profile()) {
             return FZ330_DIS_STOCK_SHA256;
         }
+        if (isFz3110Profile()) {
+            return FZ3_110_DIS_STOCK_SHA256;
+        }
         if (isMz3Profile()) {
             return MZ3_30_ORIGINAL_SHA256;
         }
@@ -1114,6 +1135,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         }
         if (isFz330Profile()) {
             return FZ330_DIS_SPEED_ASSET;
+        }
+        if (isFz3110Profile()) {
+            return FZ3_110_DIS_SPEED_ASSET;
         }
         if (isMz3Profile()) {
             return MZ3_30_SPEED_ASSET;
@@ -1152,6 +1176,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         if (isFz330Profile()) {
             return FZ330_DIS_SPEED_SHA256;
         }
+        if (isFz3110Profile()) {
+            return FZ3_110_DIS_SPEED_SHA256;
+        }
         if (isMz3Profile()) {
             return MZ3_30_SPEED_SHA256;
         }
@@ -1188,6 +1215,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         }
         if (isFz330Profile()) {
             return FZ330_DIS_ENCRYPTED_SIZE;
+        }
+        if (isFz3110Profile()) {
+            return FZ3_110_DIS_ENCRYPTED_SIZE;
         }
         if (isMz3Profile()) {
             return MZ3_30_ENCRYPTED_SIZE;
@@ -1258,6 +1288,10 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         return FIRMWARE_FZ330.equals(selectedFirmware);
     }
 
+    private boolean isFz3110Profile() {
+        return FIRMWARE_FZ3_110.equals(selectedFirmware);
+    }
+
     private boolean isMmax2Profile() {
         return FIRMWARE_MMAX2_110P.equals(selectedFirmware);
     }
@@ -1297,7 +1331,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
 
     private boolean hasTftFirmwareForSelection() {
         return isMzMixProfile() || isF2z110Profile() || isMz3Profile()
-                || isMzMax2025Profile() || isFz330Profile();
+                || isMzMax2025Profile() || isFz330Profile() || isFz3110Profile();
     }
 
     private boolean hasDisFirmwareForSelection() {
@@ -1309,7 +1343,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     }
 
     private String tftAssetForSelection() {
-        if (isMzMax2025Profile() || isFz330Profile()) {
+        if (isMzMax2025Profile() || isFz330Profile() || isFz3110Profile()) {
             return MZ3_30_TFT_STOCK_ASSET;
         }
         if (isF2z110Profile()) {
@@ -1325,7 +1359,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     }
 
     private String tftSha256ForSelection() {
-        if (isMzMax2025Profile() || isFz330Profile()) {
+        if (isMzMax2025Profile() || isFz330Profile() || isFz3110Profile()) {
             return MZ3_30_TFT_STOCK_SHA256;
         }
         if (isF2z110Profile()) {
@@ -1341,7 +1375,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     }
 
     private int tftEncryptedSizeForSelection() {
-        if (isMzMax2025Profile() || isFz330Profile()) {
+        if (isMzMax2025Profile() || isFz330Profile() || isFz3110Profile()) {
             return MZ3_30_TFT_STOCK_ENCRYPTED_SIZE;
         }
         if (isF2z110Profile()) {
@@ -1506,6 +1540,8 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
             targetProfile = FIRMWARE_MZ3_30;
         } else if ("36DC".equals(code)) {
             targetProfile = FIRMWARE_FZ330;
+        } else if ("36DB".equals(code)) {
+            targetProfile = FIRMWARE_FZ3_110;
         } else if ("2PDE".equals(code) || "2PDD".equals(code)) {
             // Mz110 (2PDD) is vehicle-tested to flash the MZ MIX 25 stock and
             // speed-unlock firmware, so it shares the same profile.
@@ -1739,6 +1775,10 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
                 return "FZ330 DIS 61358 原厂";
             case FZ330_DIS_SPEED_SHA256:
                 return "FZ330 DIS 61358 解速 v4";
+            case FZ3_110_DIS_STOCK_SHA256:
+                return "Fz3 110 DIS v14.1.11 原厂";
+            case FZ3_110_DIS_SPEED_SHA256:
+                return "Fz3 110 DIS v14.1.11 速度解锁";
             case MZ3_30_SPEED_TOGGLE_SHA256:
                 return "MZ3 30 可控速度显示固件";
             case "7b1fe3e991e46bd17ae0f5bfd817efcaa00b94a4c895b58752c1e3742321e6f5":
@@ -2504,6 +2544,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
                 + (isFz330Profile()
                 ? "FZ330 彩屏仪表原厂固件 v2.5.15；离线固件检查通过，尚未进行实车刷写验证。\n\n"
                 : "")
+                + (isFz3110Profile()
+                ? "Fz3 110 彩屏仪表原厂固件 v607（内部版本 v2.5.15，与内置 v607 资产逐字节一致）。\n\n"
+                : "")
                 + (isMzMax2025Profile()
                 ? "MZMAX2025 v607 载荷与应用现有 v607 TFT 资产逐字节相同；外层云端封装已剥除。"
                 + "该载荷静态匹配，未做 MZMAX2025 实车验证。\n\n"
@@ -2589,6 +2632,8 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
                         ? "F2z 110 TFT v342 临时固件"
                         : isFz330Profile()
                         ? "FZ330 TFT 原厂固件 v2.5.15"
+                        : isFz3110Profile()
+                        ? "Fz3 110 TFT 原厂固件 v607"
                         : isMzMax2025Profile()
                         ? "MZMAX2025 TFT v607 共用载荷"
                         : isMz3Profile()
