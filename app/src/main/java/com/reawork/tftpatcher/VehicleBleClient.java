@@ -59,10 +59,6 @@ final class VehicleBleClient {
     private static final int TFT_WIFI_IP_REG = 0xEF;
     private static final int DIS_HANDLE_RGB1_INDEX = 142;
     private static final int DIS_HANDLE_RGB2_INDEX = 157;
-    private static final int DIS_IAP_LENGTH = 128;
-    private static final int DIS_IAP_FAST_LENGTH = 224;
-    private static final int DIS_FLASH_SECTOR_SIZE = 4096;
-    private static final int DIS_FAST_MIN_MTU = 240; // 224 + 13 (Enc2) + 3 (ATT) = 240
     private static final int TFT_IAP_LENGTH = 128;
     private static final int TFT_SMALL_PACKET_INTERVAL_MS = 10;
     private static final long DIS_PROGRESS_MIN_INTERVAL_MS = 120;
@@ -158,7 +154,7 @@ final class VehicleBleClient {
                 return;
             }
             listener.onLog(
-                    "selected_device_name=" + deviceName
+                    "selected_device_name=" + VehicleModelCatalog.visibleDeviceName(deviceName)
                             + " address=" + maskAddress(device.getAddress())
             );
             listener.onStatus("正在建立 GATT 连接…");
@@ -848,6 +844,7 @@ final class VehicleBleClient {
 
     CompletableFuture<Void> startDisOta(
             byte[] firmware,
+            boolean f90mProfile,
             DisOtaListener otaListener
     ) {
         if (!authenticated) {
@@ -860,12 +857,14 @@ final class VehicleBleClient {
             return failedVoid("DIS 固件为空");
         }
 
+        String vehicleSerial = serial;
         otaInProgress = true;
         CompletableFuture<Void> result = new CompletableFuture<>();
         Thread thread = new Thread(() -> {
             try {
                 boostConnectionForOta(otaListener::onStage);
-                runDisOta(firmware, otaListener);
+                DisOtaPlan plan = new DisOtaPlan(firmware, negotiatedMtu, f90mProfile, vehicleSerial);
+                runDisOta(firmware, plan, otaListener);
                 result.complete(null);
             } catch (Throwable error) {
                 result.completeExceptionally(error);
@@ -1116,28 +1115,18 @@ final class VehicleBleClient {
         }
     }
 
-    private static java.util.List<int[]> planDisChunks(int firmwareLength, int maxChunkLength) {
-        java.util.List<int[]> ranges = new java.util.ArrayList<>();
-        int offset = 0;
-        while (offset < firmwareLength) {
-            int remaining = firmwareLength - offset;
-            int sectorRemaining = DIS_FLASH_SECTOR_SIZE - (offset % DIS_FLASH_SECTOR_SIZE);
-            int len = Math.min(maxChunkLength, Math.min(sectorRemaining, remaining));
-            ranges.add(new int[]{offset, len});
-            offset += len;
-        }
-        return ranges;
-    }
-
-    private void runDisOta(byte[] firmware, DisOtaListener otaListener) throws Exception {
+    private void runDisOta(
+            byte[] firmware,
+            DisOtaPlan plan,
+            DisOtaListener otaListener
+    ) throws Exception {
         int crc = calculateIapCrc(firmware);
-        boolean useFast224 = negotiatedMtu >= DIS_FAST_MIN_MTU;
-        int maxChunk = useFast224 ? DIS_IAP_FAST_LENGTH : DIS_IAP_LENGTH;
-        java.util.List<int[]> chunks = planDisChunks(firmware.length, maxChunk);
-        int packetCount = chunks.size();
+        int packetCount = plan.packetCount();
         otaListener.onStage(
                 "DIS OTA："
-                        + (useFast224 ? "224B 扇区对齐模式" : "128B 标准模式")
+                        + (plan.fast
+                        ? "224B 扇区对齐模式"
+                        : plan.locked ? "128B 标准模式（F90M 兼容锁定）" : "128B 标准模式")
                         + "，size=" + firmware.length + "，packets=" + packetCount
         );
 
@@ -1160,13 +1149,7 @@ final class VehicleBleClient {
         int lastPercent = -1;
         long lastProgressAtMs = 0L;
         for (int packetIndex = 0; packetIndex < packetCount; packetIndex++) {
-            int[] range = chunks.get(packetIndex);
-            int offset = range[0];
-            int length = range[1];
-            byte[] chunk = Arrays.copyOfRange(firmware, offset, offset + length);
-            if (!useFast224 && chunk.length < DIS_IAP_LENGTH) {
-                chunk = Arrays.copyOf(chunk, DIS_IAP_LENGTH);
-            }
+            byte[] chunk = plan.packet(packetIndex);
 
             byte[] response = sendBoardIapAndWait(
                     DIS_BOARD_ID,
@@ -1174,23 +1157,24 @@ final class VehicleBleClient {
                     packetIndex & 0xFF,
                     chunk,
                     DIS_WRITE_TIMEOUT_MS,
-                    "DIS IAP WRITE " + packetIndex,
+                    "DIS IAP WRITE " + (packetIndex + 1),
                     -1
             );
             int status = response[6] & 0xFF;
             if (status == 5 && retryCount < 3) {
                 retryCount++;
-                packetIndex--;
                 otaListener.onStage(
                         "DIS 请求重传，第 " + (packetIndex + 1)
                                 + " 包，重试 " + retryCount + "/3"
                 );
+                packetIndex--;
                 continue;
             }
             if (status != 0) {
                 throw new IllegalStateException(
                         "DIS IAP WRITE 失败，status=" + status
-                                + "，packet=" + packetIndex
+                                + "，packet=" + (packetIndex + 1) + "/" + packetCount
+                                + "，index=" + packetIndex
                 );
             }
 

@@ -25,6 +25,7 @@ app/src/main/AndroidManifest.xml
 app/src/main/assets/README.md
 app/src/main/assets/*.bin  (recommended firmware only)
 app/src/main/java/**
+app/src/test/java/**
 app/src/main/res/**
 ```
 

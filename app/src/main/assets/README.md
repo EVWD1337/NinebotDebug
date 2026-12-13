@@ -221,13 +221,25 @@ DIS_318 decrypt/checksum path. The profile is manual because no NZMIX vehicle
 prefix was confirmed. The app verifies each bundled file's size and SHA-256;
 firmware container format and target-board compatibility remain unverified.
 
-The manual `F90M / 老款 FZMix` profile includes the third-party speed firmware
-provided as `F90M_DIS_V2_5_11.bin`. It is bundled byte-for-byte under the name
-`F90M_DIS_v2_5_11_speed.bin` (103688 bytes; SHA-256
+The `F90M / 老款 FZMix` profile (auto-selected for recognized F90M vehicles) includes the
+third-party speed firmware provided as `F90M_DIS_V2_5_11.bin`. It is bundled
+byte-for-byte under the name `F90M_DIS_v2_5_11_speed.bin` (103688 bytes; SHA-256
 `a55c25797249abb41282b1095c1d096d46562d8d8e8e663c3e4d99c56ea9a12c`). No
 matching stock DIS image was provided, so the profile has no built-in stock
-restore option. Container checksum validation passed, but target-board and OTA
-compatibility have not been confirmed by a vehicle flash.
+restore option. The 128 B transfer succeeded on one F90M. Offline replay of
+224 B transfers failed at packet 481 with `status=8`. Both the F90M profile
+and a vehicle serial recognized as F90M independently select standard 128 B
+DIS transfers, including for user-selected files.
+
+The optional purple blink patch defaults to off for each bundled write. With
+the switch off the app verifies and sends the speed image unchanged. With it
+on, `F90mNitroPatcher` uses the same verified asset in memory. In gears 2 and 3
+the reported current must exceed the user threshold (10–80 A, default 35 A)
+to enter and fall below 80% of that value to exit. The patch assumes signed
+0.01 A units and requires compatible controller telemetry. A 30 A / 24 A
+image triggered on one F90M with an aftermarket controller. Stock controllers,
+old FZMix hardware and absolute current calibration remain unverified. No
+additional firmware is bundled. User-selected files are never patched.
 
 
 The MZMIX2024 TFT v341 POWER panel v17 package is exposed only for the MZMIX2024

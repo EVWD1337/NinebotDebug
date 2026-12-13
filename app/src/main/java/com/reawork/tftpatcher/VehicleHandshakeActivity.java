@@ -2,6 +2,7 @@ package com.reawork.tftpatcher;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.Dialog;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
@@ -189,10 +190,6 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     private static final String NZMIX_DIS_V314_DISPLAY_SHA256 =
             "d074a84e0ce663bb2f620964222ac7c4d69b177df6d53a136374b70f42503d67";
     private static final int NZMIX_DIS_SIZE = 102408;
-    private static final String F90M_DIS_SPEED_ASSET = "F90M_DIS_v2_5_11_speed.bin";
-    private static final String F90M_DIS_SPEED_SHA256 =
-            "a55c25797249abb41282b1095c1d096d46562d8d8e8e663c3e4d99c56ea9a12c";
-    private static final int F90M_DIS_SIZE = 103688;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable finishScanRunnable = this::finishScan;
@@ -237,6 +234,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     private boolean pageAnimating;
     private Button disStockButton;
     private Button disSpeedButton;
+    private Dialog f90mNitroDialog;
     private Button disMz3ToggleButton;
     private Button tftMz3EggButton;
     private Button disF2zRescueButton;
@@ -879,7 +877,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
                     : isNzMixProfile()
                     ? "DIS · NZMIX\n第三方显示固件 · v3.14"
                     : isF90mProfile()
-                    ? "DIS · F90M / 老款 FZMix\n解速固件 · v2.5.11"
+                    ? "DIS · F90M / 老款 FZMix v2.5.11\n表显解锁 · 可选氮气紫闪"
                     : "DIS · " + operationProfile + "\n仅写入速度解锁");
             disSpeedButton.setEnabled(
                     client.isAuthenticated()
@@ -1113,7 +1111,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
 
     private String speedAssetForSelection() {
         if (isF90mProfile()) {
-            return F90M_DIS_SPEED_ASSET;
+            return F90mNitroPatcher.BASE_ASSET;
         }
         if (isNzMixProfile()) {
             return NZMIX_DIS_V314_DISPLAY_ASSET;
@@ -1153,7 +1151,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
 
     private String speedSha256ForSelection() {
         if (isF90mProfile()) {
-            return F90M_DIS_SPEED_SHA256;
+            return F90mNitroPatcher.BASE_ENCRYPTED_SHA256;
         }
         if (isNzMixProfile()) {
             return NZMIX_DIS_V314_DISPLAY_SHA256;
@@ -1193,7 +1191,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
 
     private int disEncryptedSizeForSelection() {
         if (isF90mProfile()) {
-            return F90M_DIS_SIZE;
+            return F90mNitroPatcher.ENCRYPTED_SIZE;
         }
         if (isNzMixProfile()) {
             return NZMIX_DIS_SIZE;
@@ -1493,7 +1491,8 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         }
         if (deviceMetaView != null) {
             deviceMetaView.setText(
-                    (hit.advertisedName == null ? selectedAddress : hit.advertisedName)
+                    (hit.advertisedName == null ? selectedAddress
+                            : VehicleModelCatalog.visibleDeviceName(hit.advertisedName))
                             + " · 正在连接"
             );
         }
@@ -1510,6 +1509,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     }
 
     private void selectFirmwareForVehicle(String serial) {
+        if (serial != null) serial = serial.trim();
         if (serial == null || serial.length() < 4) {
             return;
         }
@@ -1535,6 +1535,8 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
             targetProfile = FIRMWARE_F2Z_110MAX;
         } else if ("0MDA".equals(code)) {
             targetProfile = FIRMWARE_CZ90;
+        } else if (VehicleModelCatalog.isF90mSerial(serial)) {
+            targetProfile = FIRMWARE_F90M;
         }
         if (targetProfile != null && !targetProfile.equals(selectedFirmware)) {
             selectedFirmware = targetProfile;
@@ -1697,6 +1699,18 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
                     .show();
             return;
         }
+        if (isF90mProfile()) {
+            String detail = "自选 DIS 文件 · " + name + "\n按文件原样写入，不叠加或移除氮气补丁。";
+            showF90mConfirmations(currentIdentity, "确认写入自选 DIS 文件",
+                    detail + "\n\n请核对目标仪表与文件。使用 128 B 标准模式，暂无原厂恢复包。"
+                            + "\n写入期间保持车辆上电，不要锁车或断开蓝牙。",
+                    "DIS 仪表控制器", detail, () -> {
+                        otaInProgress = true;
+                        updateConnectionUi(true);
+                        startDisOta(firmware, "自选 DIS 固件");
+                    });
+            return;
+        }
         new AppDialog.Builder(this)
                 .setTitle("确认写入固件")
                 .setMessage(
@@ -1782,6 +1796,8 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
                 return "Cz90 DIS v1323 原厂";
             case CZ90_DIS_SPEED_SHA256:
                 return "Cz90 DIS v1323 显示解锁（第三方）";
+            case F90mNitroPatcher.BASE_ENCRYPTED_SHA256:
+                return "F90M DIS v2.5.11 第三方表显解锁（无强制紫闪）";
             default:
                 return null;
         }
@@ -1836,10 +1852,15 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     }
 
     private void showFinalFirmwareConfirmation(String target, Runnable writeAction) {
-        new AppDialog.Builder(this)
+        showFinalFirmwareConfirmation(target, "", writeAction);
+    }
+
+    private AppDialog showFinalFirmwareConfirmation(String target, String detail, Runnable writeAction) {
+        return new AppDialog.Builder(this)
                 .setTitle("二次确认")
                 .setMessage(
                         "即将向 " + target + " 写入固件。\n\n"
+                                + (detail.isEmpty() ? "" : detail + "\n\n")
                                 + "再次确认继续写入。"
                 )
                 .setPositiveButton("确认写入", (dialog, which) -> writeAction.run())
@@ -1928,9 +1949,12 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
             status("已有固件操作正在执行。");
             return;
         }
+        if (isF90mProfile()) {
+            openF90mNitroDialog();
+            return;
+        }
         boolean candidate = isMzMax2025Profile();
         boolean nzmix = isNzMixProfile();
-        boolean f90m = isF90mProfile();
         String message = candidate
                 ? "目标：MZMAX2025 DIS v3.1.5\n\n"
                 + "拾贰提供的候选固件，未经实车验证。静态逆向显示它绕过一条 25099 阈值分支，"
@@ -1941,11 +1965,6 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
                 + "Zeus 提供的第三方用户上传固件。当前仅完成文件哈希校验，固件封装格式和目标板兼容性尚未确认。\n"
                 + "写入前请确认车辆与 NZMIX DIS 目标一致。\n\n"
                 + "写入期间保持车辆上电，不要锁车或断开蓝牙。"
-                : f90m
-                ? "目标：F90M / 老款 FZMix DIS v2.5.11\n\n"
-                + "第三方用户上传的速度解锁固件。固件封装校验通过，但具体车型、目标板兼容性及实车刷写结果尚未确认；此方案没有内置原厂 DIS 固件可供恢复。\n"
-                + "写入前请确认车辆 DIS 型号与此固件相符。\n\n"
-                + "写入期间保持车辆上电，不要锁车或断开蓝牙。"
                 : "目标：DIS 仪表控制器\n\n"
                 + "此固件只解除仪表速度显示上限，"
                 + "不包含时间电压、灯条或其他显示修改。\n\n"
@@ -1955,7 +1974,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
                         ? "确认写入候选显示分支固件"
                         : nzmix
                         ? "确认写入 NZMIX v3.14 显示固件"
-                        : f90m ? "确认写入 F90M / 老款 FZMix 速度固件" : "确认写入速度解锁固件")
+                        : "确认写入速度解锁固件")
                 .setMessage(message)
                 .setPositiveButton(
                         "继续",
@@ -2194,6 +2213,107 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         }, "dis-ota-loader").start();
     }
 
+    private void openF90mNitroDialog() {
+        VehicleBleClient.Identity vehicle = currentIdentity;
+        if (!canConfigureF90m(vehicle)) return;
+        closeF90mNitroDialog();
+        F90mNitroDialog dialog = new F90mNitroDialog(this,
+                options -> confirmF90mOta(vehicle, options));
+        trackF90mDialog(dialog);
+        dialog.show();
+    }
+
+    // The configuration page and both confirmations belong to one connection.
+    private void trackF90mDialog(Dialog dialog) {
+        f90mNitroDialog = dialog;
+        dialog.setOnDismissListener(ignored -> {
+            if (f90mNitroDialog == dialog) f90mNitroDialog = null;
+        });
+    }
+
+    private void closeF90mNitroDialog() {
+        Dialog dialog = f90mNitroDialog;
+        f90mNitroDialog = null;
+        if (dialog != null) dialog.dismiss();
+    }
+
+    private boolean sameF90mConnection(VehicleBleClient.Identity vehicle) {
+        return !isFinishing() && !isDestroyed() && isF90mProfile()
+                && vehicle != null && currentIdentity == vehicle && client.isAuthenticated();
+    }
+
+    private boolean canConfigureF90m(VehicleBleClient.Identity vehicle) {
+        if (!sameF90mConnection(vehicle)) {
+            status("请重新确认车型方案并连接认证车辆。");
+            return false;
+        }
+        if (otaInProgress || client.isOtaInProgress() || lightCommandInProgress) {
+            status("已有固件、诊断或灯光操作正在执行。");
+            return false;
+        }
+        return true;
+    }
+
+    private void confirmF90mOta(VehicleBleClient.Identity vehicle, F90mNitroPatcher.Options options) {
+        if (!canConfigureF90m(vehicle)) return;
+        String mode = options.enabled
+                ? "按上报的母线电流触发，退出值取触发值的 " + F90mNitroPatcher.EXIT_PERCENT
+                        + "%。\n仅改变灯效，不增加动力。"
+                : "保留基础包的灯效逻辑。\n重新写入会移除此前的强制紫闪补丁。";
+        String message = options.summary() + "\n" + mode + "\n\n"
+                + "请核对车型和仪表版本。老款 FZMix 未实测。\n"
+                + "将写入第三方表显解锁固件，使用 128 B 标准模式。无内置原厂恢复包。\n\n"
+                + "写入期间保持车辆上电，不要锁车或断开蓝牙。";
+        showF90mConfirmations(vehicle, "确认 F90M DIS v2.5.11", message,
+                "F90M DIS v2.5.11（表显解锁）", options.summary(),
+                () -> buildAndStartF90mOta(vehicle, options));
+    }
+
+    private void showF90mConfirmations(
+            VehicleBleClient.Identity vehicle, String title, String message,
+            String target, String detail, Runnable writeAction
+    ) {
+        if (!canConfigureF90m(vehicle)) return;
+        trackF90mDialog(new AppDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(message)
+                .setPositiveButton("继续", (dialog, which) -> {
+                    if (!canConfigureF90m(vehicle)) return;
+                    trackF90mDialog(showFinalFirmwareConfirmation(target, detail, () -> {
+                        if (canConfigureF90m(vehicle)) writeAction.run();
+                    }));
+                })
+                .setNegativeButton("取消", null)
+                .show());
+    }
+
+    private void buildAndStartF90mOta(VehicleBleClient.Identity vehicle, F90mNitroPatcher.Options options) {
+        otaInProgress = true;
+        updateConnectionUi(true);
+        String kind = options.enabled
+                ? "F90M 表显解锁 + 强制紫闪 " + options.enterLabel() + " / " + options.exitLabel()
+                : "F90M 仅表显解锁（氮气补丁关闭）";
+        status("正在校验固件 · " + kind);
+        reportView.append("\n\n[DIS OTA] preparing " + kind);
+        new Thread(() -> {
+            try {
+                byte[] base = readAsset(F90mNitroPatcher.BASE_ASSET);
+                byte[] firmware = F90mNitroPatcher.prepareFirmware(base, options);
+                String sha = F90mNitroPatcher.sha256Hex(firmware);
+                String crc = String.format(Locale.US, "%08X", F90mNitroPatcher.calculateIapCrc(firmware));
+                runOnUiThread(() -> {
+                    if (!sameF90mConnection(vehicle) || !otaInProgress) return;
+                    reportView.append("\n[F90M] nitro=" + options.enabled + " iap_crc=0x" + crc + " sha256=" + sha);
+                    startDisOta(firmware, kind);
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> {
+                    if (sameF90mConnection(vehicle) && otaInProgress) finishDisOtaWithError(error);
+                });
+            }
+        }, "f90m-dis-loader").start();
+    }
+
     private void startDisOta(byte[] firmware, String kind) {
         showOtaProgress(kind + ".bin", firmware.length);
         status("DIS OTA：" + kind + "，准备 IAP BEGIN…");
@@ -2205,7 +2325,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
                         + "target=0x01\n"
                         + "trans_mode=1"
         );
-        client.startDisOta(firmware, new VehicleBleClient.DisOtaListener() {
+        client.startDisOta(firmware, isF90mProfile(), new VehicleBleClient.DisOtaListener() {
             @Override
             public void onStage(String message) {
                 runOnUiThread(() -> {
@@ -2973,6 +3093,10 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     @Override
     public void onIdentity(VehicleBleClient.Identity identity) {
         runOnUiThread(() -> {
+            // Reconcile the initial BLE name with the vehicle's serial only once, before pairing.
+            if (currentIdentity == null && (isF90mProfile() || VehicleModelCatalog.isF90mSerial(identity.serial))) {
+                selectFirmwareForVehicle(identity.serial);
+            }
             currentIdentity = identity;
             updateConnectionUi(true);
             reportView.append(
@@ -3021,6 +3145,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
             lastDisplayCap = null;
             renderDisplayCap();
             closeDisplayCapDialog();
+            closeF90mNitroDialog();
             if (powerDiagnosticDialog != null) powerDiagnosticDialog.connectionStopped(reason);
             if (powerPeakDialog != null) powerPeakDialog.connectionStopped(reason);
             if (!wifiOtaInProgress) {
@@ -3418,6 +3543,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         closeDisplayCapDialog();
         closePowerDiagnostic();
         closePowerPeak();
+        closeF90mNitroDialog();
         super.onPause();
     }
 
@@ -3428,6 +3554,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         closeDisplayCapDialog();
         closePowerDiagnostic();
         closePowerPeak();
+        closeF90mNitroDialog();
         handler.removeCallbacksAndMessages(null);
         if (scanning && adapter != null) {
             try {
@@ -3554,7 +3681,8 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
 
         String inventoryLabel() {
             StringBuilder builder = new StringBuilder();
-            String displayName = advertisedName == null ? "(unnamed)" : advertisedName;
+            String displayName = advertisedName == null ? "(unnamed)"
+                    : VehicleModelCatalog.visibleDeviceName(advertisedName);
             String modelLabel = VehicleModelCatalog.scanLabel(advertisedName);
             if (modelLabel != null) {
                 builder.append(modelLabel).append('\n');
