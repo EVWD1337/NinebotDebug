@@ -1,9 +1,9 @@
 {
-  "versionCode": 76,
-  "versionName": "2.8.4",
+  "versionCode": 79,
+  "versionName": "2.8.7",
   "minSupportedVersionCode": 0,
-  "downloadUrl": "https://github.com/EVWD1337/NinebotDebug/releases/download/v2.8.4/NinebotDebug-v2.8.4.apk",
-  "releaseNotes": "- 新增 F90M / 老款 FZMix 手动方案与 DIS v2.5.11 速度固件\n- 固件由用户提供并标注为第三方上传，没有对应原厂恢复包\n- 固件封装校验通过，车型与 OTA 兼容性尚未实车验证\nGitHub 发布页：https://github.com/EVWD1337/NinebotDebug/releases/tag/v2.8.4",
+  "downloadUrl": "https://github.com/EVWD1337/NinebotDebug/releases/download/v2.8.7/NinebotDebug-v2.8.7.apk",
+  "releaseNotes": "- 新增 MMax110MK2（2VDA）原厂 DIS 恢复入口，支持按车型自动选择。\n- 原厂固件为用户提供，尚未实车验证。\nGitHub 发布页：https://github.com/EVWD1337/NinebotDebug/releases/tag/v2.8.7",
   "fd": true,
   "fdTitle": "洪山区寻犬｜黑色老年泰迪",
   "fdContent": "【走失地点】\n武汉市洪山区珞南街道石牌园社区附近\n\n【走失时间】\n2026年12月9日，中午12点左右\n\n【狗狗特征】\n黑色泰迪，10岁，约10斤，患有白内障\n\n【酬谢】\n找到并送还：1000元\n若不幸离世，找到遗体：800元\n\n请路过附近的朋友帮忙留意，提供线索也十分感谢！",

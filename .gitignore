@@ -27,6 +27,7 @@ app/src/main/assets/*.bin
 !app/src/main/assets/MZ3_30_TFT_v607_egg.bin
 !app/src/main/assets/MMAX2_110P_stock.bin
 !app/src/main/assets/MMAX2_110P_speed.bin
+!app/src/main/assets/MMAX110_MK2_stock.bin
 !app/src/main/assets/MZMIX25_stock.bin
 !app/src/main/assets/MZMIX25_speed.bin
 !app/src/main/assets/MZMAX2025_DIS_candidate.bin

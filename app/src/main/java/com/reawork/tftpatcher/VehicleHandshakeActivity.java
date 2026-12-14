@@ -60,6 +60,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     private static final String FIRMWARE_FZ330 = "FZ330";
     private static final String FIRMWARE_FZ3_110 = "Fz3 110";
     private static final String FIRMWARE_MMAX2_110P = "Mmax2 110P";
+    private static final String FIRMWARE_MMAX110_MK2 = "MMax110MK2";
     private static final String FIRMWARE_MZMIX25 = "MZ MIX 25";
     private static final String FIRMWARE_F2Z_110 = "F2z 110";
     private static final String FIRMWARE_F2Z_110MAX = "F2z 110 Max";
@@ -126,6 +127,10 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     private static final String MMAX2_110P_SPEED_SHA256 =
             "0e463517e5e06d547525681e459807b21bc81496dd5c38d7d322e5e330a82641";
     private static final int MMAX2_110P_ENCRYPTED_SIZE = 431312;
+    private static final String MMAX110_MK2_DIS_STOCK_ASSET = "MMAX110_MK2_stock.bin";
+    private static final String MMAX110_MK2_DIS_STOCK_SHA256 =
+            "ebfda3f868fcdd394e24c63cf28a8d69da78b1d9cd8ca5d5e1b7e5a50c9cbb86";
+    private static final int MMAX110_MK2_DIS_ENCRYPTED_SIZE = 434656;
     private static final String MZMIX25_STOCK_ASSET =
             "MZMIX25_stock.bin";
     private static final String MZMIX25_STOCK_SHA256 =
@@ -836,7 +841,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         if (otaInProgress || lightCommandInProgress) return;
         String[] models = {FIRMWARE_MZMIX_V1, FIRMWARE_MZMAX2025,
                 FIRMWARE_MZ3_30, FIRMWARE_FZ330, FIRMWARE_FZ3_110, FIRMWARE_MMAX2_110P,
-                FIRMWARE_MZMIX25, FIRMWARE_F2Z_110, FIRMWARE_F2Z_110MAX,
+                FIRMWARE_MMAX110_MK2, FIRMWARE_MZMIX25, FIRMWARE_F2Z_110, FIRMWARE_F2Z_110MAX,
                 FIRMWARE_CZ90, FIRMWARE_NZMIX, FIRMWARE_F90M};
         int selected = java.util.Arrays.asList(models).indexOf(selectedFirmware);
         new AppDialog.Builder(this).setTitle("选择车型方案")
@@ -855,7 +860,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
             View group = (View) pBreathFirmwareButton.getParent();
             group.setVisibility(FIRMWARE_MZMIX_V1.equals(selectedFirmware) ? View.VISIBLE : View.GONE);
         }
-        boolean hasDis = hasDisFirmwareForSelection();
+        boolean hasSpeedDis = hasDisSpeedFirmwareForSelection();
         boolean hasStockDis = hasDisStockFirmwareForSelection();
         String operationProfile = operationProfileLabel();
         if (firmwareSelector != null) {
@@ -872,7 +877,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         }
         if (disSpeedButton != null) {
             disSpeedButton.setVisibility(View.VISIBLE);
-            disSpeedButton.setText(isMzMax2025Profile()
+            disSpeedButton.setText(!hasSpeedDis
+                    ? "DIS · " + operationProfile + "\n暂无单独的解速固件"
+                    : isMzMax2025Profile()
                     ? "DIS · MZMAX2025\n候选显示分支 · 未测试"
                     : isNzMixProfile()
                     ? "DIS · NZMIX\n第三方显示固件 · v3.14"
@@ -881,7 +888,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
                     : "DIS · " + operationProfile + "\n仅写入速度解锁");
             disSpeedButton.setEnabled(
                     client.isAuthenticated()
-                            && hasDis
+                            && hasSpeedDis
                             && !otaInProgress
                             && !lightCommandInProgress
             );
@@ -1011,6 +1018,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         if (isMmax2Profile()) {
             return "Mmax2 110P v6.4.1";
         }
+        if (isMmax110Mk2Profile()) {
+            return FIRMWARE_MMAX110_MK2;
+        }
         if (isMzMix25Profile()) {
             return "MZ MIX 25 v3.1.5";
         }
@@ -1051,6 +1061,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         if (isMmax2Profile()) {
             return MMAX2_110P_STOCK_ASSET;
         }
+        if (isMmax110Mk2Profile()) {
+            return MMAX110_MK2_DIS_STOCK_ASSET;
+        }
         if (isMzMix25Profile()) {
             return MZMIX25_STOCK_ASSET;
         }
@@ -1090,6 +1103,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         }
         if (isMmax2Profile()) {
             return MMAX2_110P_STOCK_SHA256;
+        }
+        if (isMmax110Mk2Profile()) {
+            return MMAX110_MK2_DIS_STOCK_SHA256;
         }
         if (isMzMix25Profile()) {
             return MZMIX25_STOCK_SHA256;
@@ -1211,6 +1227,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         if (isMmax2Profile()) {
             return MMAX2_110P_ENCRYPTED_SIZE;
         }
+        if (isMmax110Mk2Profile()) {
+            return MMAX110_MK2_DIS_ENCRYPTED_SIZE;
+        }
         if (isMzMix25Profile()) {
             return MZMIX25_ENCRYPTED_SIZE;
         }
@@ -1253,6 +1272,10 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         return FIRMWARE_MMAX2_110P.equals(selectedFirmware);
     }
 
+    private boolean isMmax110Mk2Profile() {
+        return FIRMWARE_MMAX110_MK2.equals(selectedFirmware);
+    }
+
     private boolean isMzMix25Profile() {
         return FIRMWARE_MZMIX25.equals(selectedFirmware);
     }
@@ -1291,8 +1314,8 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
                 || isMzMax2025Profile() || isFz330Profile() || isFz3110Profile();
     }
 
-    private boolean hasDisFirmwareForSelection() {
-        return true;
+    private boolean hasDisSpeedFirmwareForSelection() {
+        return !isMmax110Mk2Profile();
     }
 
     private boolean hasDisStockFirmwareForSelection() {
@@ -1529,6 +1552,8 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
             targetProfile = FIRMWARE_MZMIX25;
         } else if ("1RDA".equals(code) || "1RDF".equals(code)) {
             targetProfile = FIRMWARE_MMAX2_110P;
+        } else if ("2VDA".equals(code)) {
+            targetProfile = FIRMWARE_MMAX110_MK2;
         // 2PDA maps to both MZMAX2025 and MMAX2 110P in the local catalog;
         // leave the firmware profile unchanged so the user can choose explicitly.
         } else if ("0KDK".equals(code)) {
@@ -1798,6 +1823,8 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
                 return "Cz90 DIS v1323 显示解锁（第三方）";
             case F90mNitroPatcher.BASE_ENCRYPTED_SHA256:
                 return "F90M DIS v2.5.11 第三方表显解锁（无强制紫闪）";
+            case MMAX110_MK2_DIS_STOCK_SHA256:
+                return "MMax110MK2 DIS 原厂";
             default:
                 return null;
         }
@@ -1884,6 +1911,8 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         String message = "目标：DIS 仪表控制器\n\n"
                 + (isNzMixProfile()
                 ? "Zeus 提供的第三方 NZMIX DIS v3.18 原厂固件。当前仅完成文件哈希校验，固件封装格式和目标板兼容性尚未确认。\n\n"
+                : isMmax110Mk2Profile()
+                ? "MMax110MK2 DIS 原厂固件由用户提供，尚未进行实车刷写验证。\n\n"
                 : "")
                 + "写入期间保持车辆上电，不要锁车或断开蓝牙。";
         new AppDialog.Builder(this)
@@ -1937,8 +1966,8 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     }
 
     private void confirmDisSpeedOta() {
-        if (!hasDisFirmwareForSelection()) {
-            status("当前固件型号暂无 DIS 固件。");
+        if (!hasDisSpeedFirmwareForSelection()) {
+            status("当前车型暂无独立的 DIS 解速固件。");
             return;
         }
         if (!client.isAuthenticated()) {
@@ -3219,7 +3248,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         disSpeedButton.setEnabled(
                 connected
                         && client.isAuthenticated()
-                        && hasDisFirmwareForSelection()
+                        && hasDisSpeedFirmwareForSelection()
                         && !otaInProgress
                         && !lightCommandInProgress
         );

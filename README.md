@@ -22,9 +22,10 @@ IAP 写入、固件回滚和常用诊断功能。
 - TFT 固件 IAP 写入与回滚。
 - `WMDLB25FKA0960 v601` 与 `Z019CYX25E8C8297 v341` 的本地设备适配。
 - 固件版本选择：`MZMIX2024`、`MZ3 30`、
-  `MZMAX2025`、`Mmax2 110P` 与 `MZ MIX 25`。
+  `MZMAX2025`、`Mmax2 110P`、`MMax110MK2` 与 `MZ MIX 25`。
 - 新增 `MZ3 30 v2.37.8412` 原厂与速度解锁固件。
 - 新增 `Mmax2 110P v6.4.1` 原厂与解速固件。
+- 新增 `MMax110MK2`（`2VDA`）车型方案与 DIS 原厂恢复入口，可自动识别并选择。
 - 新增 `MZ MIX 25 v3.1.5` 原厂与解速固件。
 - 新增 `MZMAX2025` 独立方案，复用校验一致的 DIS 原厂和 TFT v607 载荷，并加入拾贰提供的候选 DIS。
 - 用户上传的解速固件在按钮下方标注“第三方用户上传固件”。
@@ -65,11 +66,11 @@ app/src/main/java/com/reawork/tftpatcher/VehicleModelCatalog.java
 ## 当前版本
 
 ```text
-versionCode 77
-versionName 2.8.5
+versionCode 79
+versionName 2.8.7
 ```
 
-2.8.5 整合灯效 v12 与 25 km/h 显示切换，新增 MZMIX2024 TFT v341 电压、电流和功率面板 v17。
+2.8.7 新增 MMax110MK2（2VDA）DIS 原厂恢复入口。随附固件由用户提供，尚未实车验证。
 
 ### 开屏寻犬通知
 
