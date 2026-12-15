@@ -33,7 +33,7 @@ app/src/main/assets/*.bin
 !app/src/main/assets/MZMAX2025_DIS_candidate.bin
 !app/src/main/assets/TFT_Z019CYX25E8C8297_v341_blueEncrypt.bin
 !app/src/main/assets/DIS_v601_v4_Lighting_BLE_v7_blueEncrypt.bin
-!app/src/main/assets/DIS_v601_v4_Lighting_BLE_v12_DisplayFix_blueEncrypt.bin
+!app/src/main/assets/DIS_v601_v4_Lighting_BLE_v14_Settings_blueEncrypt.bin
 !app/src/main/assets/DIS_v601_v4_Lighting_BLE_v8_Alternating_blueEncrypt.bin
 !app/src/main/assets/DIS_v601_v4_Lighting_BLE_v9_Rainbow_blueEncrypt.bin
 !app/src/main/assets/DIS_v601_v4_Lighting_BLE_v10_Rainbow_Strobe_blueEncrypt.bin
@@ -42,8 +42,10 @@ app/src/main/assets/*.bin
 !app/src/main/assets/CZ90_DIS_v1323_stock.bin
 !app/src/main/assets/CZ90_DIS_v1323_speed.bin
 !app/src/main/assets/NZMIX_DIS_v314_displayv4.bin
-!app/src/main/assets/NZMIX_DIS_v318_stock.bin
+!app/src/main/assets/NZMIX_DIS_v314_stock.bin
+!app/src/main/assets/NZMIX_DIS_ThirdParty_PurpleStrobe.bin
 !app/src/main/assets/F90M_DIS_v2_5_11_speed.bin
+!app/src/main/assets/F90M_DIS_v2_5_11_stock.bin
 !app/src/main/assets/FZ3_110_DIS_v14_1_11_stock.bin
 !app/src/main/assets/FZ3_110_DIS_v14_1_11_speed.bin
 !app/src/main/assets/TFT_Z019CYX25E8C8297_v341_power_panel_v17_blueEncrypt.bin

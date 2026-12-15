@@ -20,15 +20,19 @@ import android.widget.TextView;
 public final class SplashActivity extends Activity {
     private static final String TAG = "NinebotUpdate";
     private static final long VERSION_CHECK_HARD_TIMEOUT_MS = 6000L;
+    private static final String RELEASE_ANNOUNCEMENT_PREFS = "release_announcement";
+    private static final String LAST_ANNOUNCED_VERSION = "last_announced_version";
     private boolean transitionStarted;
     private boolean introFinished;
     private boolean versionCheckFinished;
+    private boolean versionCheckResolved;
     private boolean mainTransitionScheduled;
     private boolean waitingForBrowser;
     private boolean leftForBrowser;
     private View contentRoot;
     private TextView startupStatus;
     private AppDialog updateDialog;
+    private AppDialog releaseAnnouncementDialog;
     private StartupNoticeDialog noticeDialog;
     private String displayedNoticeIdentity = "";
     private String acknowledgedNoticeIdentity = "";
@@ -96,8 +100,9 @@ public final class SplashActivity extends Activity {
     }
 
     private void finishVersionCheck(VersionChecker.UpdateInfo info) {
-        if (transitionStarted || mainTransitionScheduled || isFinishing() || isDestroyed()) return;
-        if (versionCheckFinished && info == null) return;
+        if (versionCheckResolved || transitionStarted || mainTransitionScheduled
+                || isFinishing() || isDestroyed()) return;
+        versionCheckResolved = true;
         if (noticeDialog != null && info != null
                 && (!info.startupNotice.enabled
                 || !info.startupNotice.identity().equals(displayedNoticeIdentity))) {
@@ -117,6 +122,10 @@ public final class SplashActivity extends Activity {
         if (updateInfo != null && updateInfo.startupNotice.enabled
                 && !acknowledgedNoticeIdentity.equals(updateInfo.startupNotice.identity())) {
             showStartupNotice(updateInfo.startupNotice);
+            return;
+        }
+        if (shouldShowReleaseAnnouncement()) {
+            showReleaseAnnouncement();
             return;
         }
         if (updateInfo != null && updateInfo.updateAvailable) {
@@ -140,6 +149,33 @@ public final class SplashActivity extends Activity {
             continueAfterStartupChecks();
         });
         noticeDialog.show();
+    }
+
+    private boolean shouldShowReleaseAnnouncement() {
+        return BuildConfig.VERSION_CODE == 84
+                && getSharedPreferences(RELEASE_ANNOUNCEMENT_PREFS, MODE_PRIVATE)
+                .getInt(LAST_ANNOUNCED_VERSION, 0) < BuildConfig.VERSION_CODE;
+    }
+
+    private void showReleaseAnnouncement() {
+        if (releaseAnnouncementDialog != null && releaseAnnouncementDialog.isShowing()) return;
+        AppDialog dialog = new AppDialog.Builder(this)
+                .setTitle("2.9.0 更新公告")
+                .setMessage("回退 NZMIX 解速固件。")
+                .setPositiveButton("知道了", (ignored, which) -> {
+                    getSharedPreferences(RELEASE_ANNOUNCEMENT_PREFS, MODE_PRIVATE).edit()
+                            .putInt(LAST_ANNOUNCED_VERSION, BuildConfig.VERSION_CODE)
+                            .apply();
+                    releaseAnnouncementDialog = null;
+                    continueAfterStartupChecks();
+                })
+                .setCancelable(false)
+                .create();
+        releaseAnnouncementDialog = dialog;
+        dialog.setOnDismissListener(ignored -> {
+            if (releaseAnnouncementDialog == dialog) releaseAnnouncementDialog = null;
+        });
+        dialog.show();
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
@@ -172,6 +208,7 @@ public final class SplashActivity extends Activity {
             noticeUnlockAt = SystemClock.elapsedRealtime() + StartupNotice.LOCK_DURATION_MS;
         }
         versionCheckFinished = state.getBoolean("versionCheckFinished", false);
+        versionCheckResolved = versionCheckFinished;
         Bundle info = state.getBundle("updateInfo");
         if (info != null) {
             StartupNotice notice = new StartupNotice(info.getBoolean("fd"), info.getString("title"),
@@ -267,6 +304,10 @@ public final class SplashActivity extends Activity {
         if (noticeDialog != null) {
             noticeDialog.dismiss();
             noticeDialog = null;
+        }
+        if (releaseAnnouncementDialog != null) {
+            releaseAnnouncementDialog.dismiss();
+            releaseAnnouncementDialog = null;
         }
         super.onDestroy();
     }

@@ -9,7 +9,7 @@ confirming that the model, board target and hash are correct.
 ```text
 DIS_WMDLB25FKA0960_v601_blueEncrypt.bin
 DIS_WMDLB25FKA0960_v601_speed.bin
-DIS_v601_v4_Lighting_BLE_v12_DisplayFix_blueEncrypt.bin
+DIS_v601_v4_Lighting_BLE_v14_Settings_blueEncrypt.bin
 MZ3_30_original.bin
 MZ3_30_speed.bin
 MZ3_30_speed_toggle.bin
@@ -36,8 +36,10 @@ F2Z_110MAX_DIS_2401_speed.bin
 CZ90_DIS_v1323_stock.bin
 CZ90_DIS_v1323_speed.bin
 NZMIX_DIS_v314_displayv4.bin
-NZMIX_DIS_v318_stock.bin
+NZMIX_DIS_v314_stock.bin
+NZMIX_DIS_ThirdParty_PurpleStrobe.bin
 F90M_DIS_v2_5_11_speed.bin
+F90M_DIS_v2_5_11_stock.bin
 ```
 
 The SHA-256 constants used by the application are defined in
@@ -134,10 +136,12 @@ still read the exact filenames above from this directory.
 
 The removed boot-animation packages are intentionally not included.
 
-The MZMIX2024 lighting button uses `DIS_v601_v4_Lighting_BLE_v12_DisplayFix_blueEncrypt.bin`
-(392968 bytes; SHA-256 `7478532c51c43a8bd57964f1f51de03bf58fbbbdc72ef06936a63b15ad061f46`).
+The MZMIX2024 lighting button uses `DIS_v601_v4_Lighting_BLE_v14_Settings_blueEncrypt.bin`
+(392968 bytes; SHA-256 `17aa57aea3f6c1460d5287d249ea969ec3fc9bc8e2cbdb861e5659959077669a`).
 It keeps rainbow mode, alternates running-light colors globally, and supports a
 1–10 Hz strobe rate for P, running-light, and power-trigger effects.
+Power-trigger single-color modes use the selected primary color for every
+running-light marker. Version 14 adds lighting settings.
 
 F7 v2 enables the display fix: ON removes the 25 km/h cap and OFF applies it
 before unit conversion. It starts off, uses RAM only, and resets to off on every
@@ -203,8 +207,9 @@ The speed image is a third-party display-unlock upload and is labeled
 “第三方用户上传固件” in the app. Cz90 has no built-in TFT, voltage-display or
 MZMIX2024 lighting image.
 
-The `NZMIX` manual firmware profile includes two files provided by Zeus. Both
-are third-party uploads and are included byte-for-byte as supplied:
+The `NZMIX` manual firmware profile includes the user-supplied V1.3.14 stock
+image, a V1.3.14 display image from Zeus, and the earlier purple strobe boost
+image uploaded by a third party. The app offers them separately under “其他固件”.
 
 ```text
 NZMIX_DIS_v314_displayv4.bin (102408 bytes)
@@ -212,27 +217,37 @@ NZMIX_DIS_v314_displayv4.bin (102408 bytes)
   Replaced by: nzmix.V1.3.14.display-v4(1).bin
   SHA-256: d074a84e0ce663bb2f620964222ac7c4d69b177df6d53a136374b70f42503d67
 
-NZMIX_DIS_v318_stock.bin (102408 bytes)
-  Source: NZMIX_DIS_原厂318_stock.bin
-  SHA-256: 1e38af0528ecd3727ba160701afa93f089bee0ffbb3f7b97a86c382d15760cd5
+NZMIX_DIS_v314_stock.bin (102408 bytes)
+  Source: nzmix.仪表控制器.V1.3.14.bin
+  SHA-256: 3ac421aebd2fadc6026a8daa559b51108f7b76c91d9940c55c7da5866c98d380
+
+NZMIX_DIS_ThirdParty_PurpleStrobe.bin (102408 bytes)
+  Source: third-party user upload
+  SHA-256: 6066979f355701cf663248c2269c828cb62013d2e1369154fe588c48b19c8747
 ```
 
-The replacement v3.14 image and v3.18 stock image differ across the full
-102408-byte file; no shared container or payload structure has been confirmed.
-The v3.18 sample does not pass the repository's existing `NinebotTea`
-DIS_318 decrypt/checksum path. The profile is manual because no NZMIX vehicle
-prefix was confirmed. The app verifies each bundled file's size and SHA-256;
-firmware container format and target-board compatibility remain unverified.
+The app verifies each file's size and SHA-256 before writing. The V1.3.14 stock
+image and the third-party upload await on-vehicle validation.
 
-The `F90M / 老款 FZMix` profile (auto-selected for recognized F90M vehicles) includes the
-third-party speed firmware provided as `F90M_DIS_V2_5_11.bin`. It is bundled
-byte-for-byte under the name `F90M_DIS_v2_5_11_speed.bin` (103688 bytes; SHA-256
-`a55c25797249abb41282b1095c1d096d46562d8d8e8e663c3e4d99c56ea9a12c`). No
-matching stock DIS image was provided, so the profile has no built-in stock
-restore option. The 128 B transfer succeeded on one F90M. Offline replay of
-224 B transfers failed at packet 481 with `status=8`. Both the F90M profile
-and a vehicle serial recognized as F90M independently select standard 128 B
-DIS transfers, including for user-selected files.
+The `F90M / 老款 FZMix` profile (auto-selected for recognized F90M vehicles) offers
+V2.5.11 stock recovery and the third-party speed image. Both files are bundled
+as supplied.
+
+```text
+F90M_DIS_v2_5_11_stock.bin (103688 bytes)
+  Source: f90m.仪表控制器.V2.5.11.BIN
+  SHA-256: f81b55eac73154d1d172dd04fd499adad5d2af99d95bb5639476117db5721e17
+
+F90M_DIS_v2_5_11_speed.bin (103688 bytes)
+  Source: F90M_DIS_V2_5_11.bin
+  SHA-256: a55c25797249abb41282b1095c1d096d46562d8d8e8e663c3e4d99c56ea9a12c
+```
+
+The speed image passed container checksum validation, and the 128 B transfer
+succeeded on one F90M. Offline replay of 224 B transfers failed at packet 481
+with `status=8`. Both the F90M profile and a vehicle serial recognized as F90M
+independently select standard 128 B DIS transfers, including for user-selected
+files. On-vehicle validation of `F90M_DIS_v2_5_11_stock.bin` is still pending.
 
 The optional purple blink patch defaults to off for each bundled write. With
 the switch off the app verifies and sends the speed image unchanged. With it

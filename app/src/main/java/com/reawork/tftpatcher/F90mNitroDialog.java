@@ -104,7 +104,7 @@ final class F90mNitroDialog extends Dialog {
         body.addView(AppUi.space(context, 16));
         body.addView(AppUi.text(context, "本次写入 · DIS v2.5.11", 15, AppUi.TEXT));
         body.addView(note(context, "开关仅决定本次固件内容，写入成功后生效。关闭后重新写入可移除强制紫闪，仍保留表显解锁。"));
-        body.addView(note(context, "使用内置第三方固件，暂无原厂恢复包。老款 FZMix 和原厂控制器尚未实测。不同控制器的电流上报倍率可能不同。"));
+        body.addView(note(context, "基于内置第三方解速固件；内置 V2.5.11 原厂恢复固件尚未实车验证。老款 FZMix 和原厂控制器尚未实测。不同控制器的电流上报倍率可能不同。"));
         scroll.addView(body);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
