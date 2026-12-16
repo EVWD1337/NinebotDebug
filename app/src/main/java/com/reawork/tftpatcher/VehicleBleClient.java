@@ -540,6 +540,88 @@ final class VehicleBleClient {
         return result;
     }
 
+    CompletableFuture<F2zLightingStudioDialog.LiveState> readF2zLightingState() {
+        return exchangeF2zLighting(null, false, false);
+    }
+
+    CompletableFuture<F2zLightingStudioDialog.LiveState> applyF2zLightingConfig(F2zLightingConfig config) {
+        if (config == null) return failedF2z("灯效配置不能为空");
+        return exchangeF2zLighting(config.copy(), false, false);
+    }
+
+    CompletableFuture<F2zLightingStudioDialog.LiveState> resetF2zLightingDefaults() {
+        return exchangeF2zLighting(null, true, false);
+    }
+
+    CompletableFuture<F2zLightingStudioDialog.LiveState> clearF2zPowerPeak() {
+        return exchangeF2zLighting(null, false, true);
+    }
+
+    private static CompletableFuture<F2zLightingStudioDialog.LiveState> failedF2z(String msg) {
+        CompletableFuture<F2zLightingStudioDialog.LiveState> f = new CompletableFuture<>();
+        f.completeExceptionally(new IllegalStateException(msg));
+        return f;
+    }
+
+    private CompletableFuture<F2zLightingStudioDialog.LiveState> exchangeF2zLighting(
+            F2zLightingConfig toWrite, boolean resetF1, boolean clearPeak) {
+        if (!authenticated) return failedF2z("车辆尚未完成 Encryption2 认证");
+        if (otaInProgress || pending != null) return failedF2z("已有固件或诊断操作正在执行");
+        CompletableFuture<F2zLightingStudioDialog.LiveState> result = new CompletableFuture<>();
+        otaInProgress = true;
+        Thread thread = new Thread(() -> {
+            Pending active = null;
+            try {
+                // Step 1: F8 (read or write extended triggers + breath shifts + headlight dim)
+                active = newPending(F2zLightingBleProtocol::isF8Reply, 3500, false);
+                sendEncryptedRequest(
+                        toWrite != null ? F2zLightingBleProtocol.f8SetRequest(toWrite)
+                                : F2zLightingBleProtocol.f8ReadRequest(),
+                        active);
+                F2zLightingBleProtocol.F8Snapshot f8 = F2zLightingBleProtocol.parseF8Reply(active.future.get());
+
+                // Step 2: F1 (read, reset, or write 6-mode Park & Ride colors)
+                active = newPending(F2zLightingBleProtocol::isF1Reply, 3500, false);
+                byte[] f1Req = resetF1 ? F2zLightingBleProtocol.f1ResetRequest()
+                        : toWrite != null ? F2zLightingBleProtocol.f1SetRequest(toWrite.park, toWrite.ride)
+                        : F2zLightingBleProtocol.f1ReadRequest();
+                sendEncryptedRequest(f1Req, active);
+                F2zLightingBleProtocol.F1Snapshot f1 = F2zLightingBleProtocol.parseF1Reply(
+                        active.future.get(), f8.parkBreathShift, f8.rideBreathShift);
+
+                // Step 3: F5 (read, clear peak, or write 6-mode Nitro color + peak %)
+                active = newPending(F2zLightingBleProtocol::isF5Reply, 3500, false);
+                byte[] f5Req;
+                if (clearPeak) {
+                    f5Req = F2zLightingBleProtocol.f5ClearPeakRequest();
+                } else if (toWrite != null) {
+                    boolean f5En = toWrite.nitroSource != F2zLightingConfig.SOURCE_OFF
+                            && toWrite.nitroSource != F2zLightingConfig.SOURCE_STOCK_ORIG_PRIORITY;
+                    f5Req = F2zLightingBleProtocol.f5SetRequest(f5En, toWrite.peakPercent, toWrite.nitro);
+                } else {
+                    f5Req = F2zLightingBleProtocol.f5ReadRequest();
+                }
+                sendEncryptedRequest(f5Req, active);
+                F2zLightingBleProtocol.F5Snapshot f5 = F2zLightingBleProtocol.parseF5Reply(
+                        active.future.get(), f8.nitroBreathShift);
+
+                releaseRequestBusy(active);
+                result.complete(new F2zLightingStudioDialog.LiveState(f1, f5, f8));
+            } catch (Throwable error) {
+                if (active != null) {
+                    completeExceptionally(active, error);
+                    releaseRequestBusy(active);
+                } else {
+                    otaInProgress = false;
+                }
+                result.completeExceptionally(error);
+            }
+        }, "f2z-lighting-ble");
+        thread.setDaemon(true);
+        thread.start();
+        return result;
+    }
+
     CompletableFuture<int[]> readPBreathColor() {
         return exchangePBreath(PBreathProtocol.readRequest(), null)
                 .thenApply(PBreathProtocol::readColor);
