@@ -1,28 +1,24 @@
 /*
- * Clean, bug-free ambient RGB lighting patch for Ninebot F2z 110 DIS v865 (3.5.5, RAW F2ZVCU).
- * Built strictly on F2Z_DIS_v865_stock.bin — RGB ambient lighting & BLE config ONLY.
- * No speed-limit hook, no motor/power control tampering.
+ * Clean, zero-BLE-hook ambient RGB lighting patch for Ninebot F2Z 110/90 DIS v865 (3.5.5, RAW F2ZVCU).
+ * Built strictly on F2Z_DIS_v865_stock.bin — pure static RGB lighting config + optional 25 km/h display unlock.
+ * Zero BLE/UART/OTA RX modification, zero TFT modification, zero motor/ESC speed-limit modification.
  *
- * All 4 bugs found in third-party DIS2401 packages are eliminated:
- *  1. Hook 2 (0x02B6A0) cleanly replays displaced 4-byte prologue and branches to 0x02B6A4
- *     (never into the middle of B.W / never executes WFI / preserves r0==0 null check).
+ * Safety architecture:
+ *  1. Zero BLE RX Hook: 0x02B6A0 remains 100% stock (30 B5 CB B0), eliminating BLE disconnect/OTA risk.
  *  2. _sbrk heap top at 0x0426EC is shrunk from 0x2002FC00 to 0x2002FB00; runtime state
  *     lives strictly in 0x2002FB00..0x2002FBDF (zero overlap with MSP stack 0x2002FC00..0x20030000).
  *  3. reg_read (0x02D364) tail-calls memcpy returning out_ptr != 0; validity checks reg_table
  *     entry metadata and return == out_ptr (never checks == 0).
- *  4. TX packet struct (nb_pkt_t) uses verified exact offsets for 0x030A8C
- *     (proto=0x66, chn=0x02, len, src=0x01, dst=0x3E, cmd=0x71, index, data).
  */
 #include <stdint.h>
 
-/* ---------------- Verified F2z 110 DIS v865 (base 0x00010400) symbols ---------------- */
+/* ---------------- Verified F2Z 110/90 DIS v865 (base 0x00010400) symbols ---------------- */
 #define FLASH_BASE               0x00010400u
 
-/* Resume targets after our two 4-byte B.W hooks */
+/* Resume target after our single 4-byte RGB flush B.W hook */
 #define VA_RGB_HOOK_RESUME       (FLASH_BASE + 0x019FDCu)
-#define VA_RX_HOOK_RESUME        (FLASH_BASE + 0x02B6A4u)
 
-/* F2z 110 stock RAM addresses */
+/* F2Z 110/90 stock RAM addresses */
 #define ADDR_RGB_CTX             0x2000F5A0u
 #define ADDR_RGB_BUF             0x2000F5A4u  /* 12-byte WS2811/WS2812 buffer; RGB at +9/+10/+11 */
 #define ADDR_RGB_LED             0x2000F5ADu  /* R=+0, G=+1, B=+2 */
@@ -35,32 +31,14 @@
 #define RT_MAGIC                 0x46325A31u  /* "F2Z1" */
 #define CFG_MAGIC                0x4C5A3246u  /* "F2ZL" */
 
-/* F2z 110 stock Thumb functions (bit 0 set for Thumb interworking) */
+/* F2Z 110/90 stock Thumb functions (bit 0 set for Thumb interworking) */
 typedef uint32_t (*fn_get_tick_t)(void);
 typedef int32_t  (*fn_get_data_t)(uint32_t id);
-typedef int32_t  (*fn_get_state_t)(uint32_t id);
 typedef void*    (*fn_reg_read_t)(uint32_t reg, void *out, uint32_t flag);
-
-typedef struct {
-    uint8_t  proto;     /* +0: 0x66 for 5A A5 */
-    uint8_t  chn;       /* +1: 0x02 for TFT/BLE UART */
-    uint16_t len;       /* +2: payload bytes */
-    uint8_t  src;       /* +4: 0x01 DIS */
-    uint8_t  dst;       /* +5: 0x3E Phone BLE */
-    uint8_t  cmd;       /* +6: 0x71 ACK */
-    uint8_t  reserved;  /* +7: 0x00 */
-    uint16_t index;     /* +8: 0xF1 / 0xF4 / 0xF5 / 0xF8 */
-    uint16_t pad;       /* +10 */
-    const void *data;   /* +12 */
-} nb_pkt_t;
-
-typedef int32_t (*fn_tx_send_t)(const nb_pkt_t *pkt);
 
 #define stock_get_tick   ((fn_get_tick_t)(FLASH_BASE + 0x041204u + 1u))
 #define stock_get_data   ((fn_get_data_t)(FLASH_BASE + 0x015A08u + 1u))
-#define stock_get_state  ((fn_get_state_t)(FLASH_BASE + 0x029E18u + 1u))
 #define stock_reg_read   ((fn_reg_read_t)(FLASH_BASE + 0x02D364u + 1u))
-#define stock_tx_send    ((fn_tx_send_t)(FLASH_BASE + 0x030A8Cu + 1u))
 
 /* ---------------- Fixed Flash Configuration Block (placed at payload 0x0648A0) ---------------- */
 /*
@@ -570,267 +548,7 @@ void f2z_rgb_hook(void) {
     render_zone(rt, rw0, rt->ride_word1, tick);
 }
 
-/* ---------------- Hook 2 C Body: BLE Protocol RX (cmd=0x70 -> cmd=0x71) ---------------- */
-static void send_reply(uint16_t index, const uint8_t *payload, uint16_t len) {
-    nb_pkt_t tx;
-    tx.proto    = 0x66u;
-    tx.chn      = 0x02u;
-    tx.len      = len;
-    tx.src      = 0x01u;
-    tx.dst      = 0x3Eu;
-    tx.cmd      = 0x71u;
-    tx.reserved = 0x00u;
-    tx.index    = index;
-    tx.pad      = 0x0000u;
-    tx.data     = payload;
-    stock_tx_send(&tx);
-}
-
-static uint8_t pack_mode_hz(uint32_t word0) {
-    uint32_t mode = (word0 >> 24) & 7u;
-    uint32_t freq = (word0 >> 27) & 0x1Fu;
-    if (freq > 9u) freq = 3u;
-    return (uint8_t)((freq << 3) | mode);
-}
-
-static uint32_t unpack_mode_hz_rgb(uint8_t packed, uint8_t r, uint8_t g, uint8_t b) {
-    uint32_t mode = packed & 7u;
-    uint32_t freq = (packed >> 3) & 0x1Fu;
-    if (mode > 5u) mode = 0u;
-    if (freq > 9u) freq = 3u;
-    return (freq << 27) | (mode << 24) | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
-}
-
-static void handle_f1(const nb_pkt_t *pkt, f2z_rt_t *rt) {
-    const uint8_t *d = (const uint8_t *)pkt->data;
-    if (pkt->len == 16u && d != 0) {
-        if (d[0] == 4u && d[15] == 0xA5u) {
-            uint8_t pm = d[1] & 7u;
-            uint8_t pf = (d[1] >> 3) & 0x1Fu;
-            uint8_t rm = d[8] & 7u;
-            uint8_t rf = (d[8] >> 3) & 0x1Fu;
-            if (pm <= 5u && pf <= 9u && rm <= 5u && rf <= 9u) {
-                rt->park_word0 = unpack_mode_hz_rgb(d[1], d[2], d[3], d[4]);
-                rt->park_word1 = (rt->park_word1 & 0xFF000000u) | ((uint32_t)d[5] << 16) | ((uint32_t)d[6] << 8) | d[7];
-                rt->ride_word0 = unpack_mode_hz_rgb(d[8], d[9], d[10], d[11]);
-                rt->ride_word1 = (rt->ride_word1 & 0xFF000000u) | ((uint32_t)d[12] << 16) | ((uint32_t)d[13] << 8) | d[14];
-            } else {
-                return;
-            }
-        } else {
-            /* All-zeros 16B = reset P & Ride to Flash defaults */
-            uint32_t nz = 0u;
-            for (uint32_t i = 0; i < 16u; i++) nz |= d[i];
-            if (nz != 0u) return;
-            const volatile f2z_light_cfg_t *c = cfg_ptr();
-            rt->park_word0 = sanitize_word0(c->park_word0);
-            rt->park_word1 = sanitize_word1(c->park_word1);
-            rt->ride_word0 = sanitize_word0(c->ride_word0);
-            rt->ride_word1 = sanitize_word1(c->ride_word1);
-        }
-    } else if (pkt->len != 0u) {
-        return;
-    }
-
-    uint8_t rep[16];
-    rep[0]  = 4u;
-    rep[1]  = pack_mode_hz(rt->park_word0);
-    rep[2]  = (uint8_t)((rt->park_word0 >> 16) & 0xFFu);
-    rep[3]  = (uint8_t)((rt->park_word0 >> 8)  & 0xFFu);
-    rep[4]  = (uint8_t)( rt->park_word0        & 0xFFu);
-    rep[5]  = (uint8_t)((rt->park_word1 >> 16) & 0xFFu);
-    rep[6]  = (uint8_t)((rt->park_word1 >> 8)  & 0xFFu);
-    rep[7]  = (uint8_t)( rt->park_word1        & 0xFFu);
-    rep[8]  = pack_mode_hz(rt->ride_word0);
-    rep[9]  = (uint8_t)((rt->ride_word0 >> 16) & 0xFFu);
-    rep[10] = (uint8_t)((rt->ride_word0 >> 8)  & 0xFFu);
-    rep[11] = (uint8_t)( rt->ride_word0        & 0xFFu);
-    rep[12] = (uint8_t)((rt->ride_word1 >> 16) & 0xFFu);
-    rep[13] = (uint8_t)((rt->ride_word1 >> 8)  & 0xFFu);
-    rep[14] = (uint8_t)( rt->ride_word1        & 0xFFu);
-    rep[15] = 0xA5u;
-    send_reply(0xF1u, rep, 16u);
-}
-
-static void handle_f4(const nb_pkt_t *pkt, f2z_rt_t *rt) {
-    if (pkt->len != 0u) return;
-    uint32_t tick = stock_get_tick();
-    sample_power_and_throttle(rt, tick);
-
-    uint8_t flags = 0u;
-    if (rt->last_power_flags & 1u)    flags |= 2u; /* RAW_VALID */
-    if (rt->last_power_flags & 0x10u) flags |= 4u; /* DIVISOR_VALID */
-    if (rt->last_power_flags & 0x20u) flags |= 1u; /* NORMALIZED_VALID */
-
-    int16_t norm = (int16_t)rt->last_norm_watts;
-    int16_t raw  = (int16_t)rt->last_raw_power;
-    int16_t div  = (int16_t)rt->last_divisor;
-
-    uint8_t rep[13];
-    rep[0]  = 1u;
-    rep[1]  = flags;
-    rep[2]  = (uint8_t)(norm & 0xFF);
-    rep[3]  = (uint8_t)((norm >> 8) & 0xFF);
-    rep[4]  = (uint8_t)(raw & 0xFF);
-    rep[5]  = (uint8_t)((raw >> 8) & 0xFF);
-    rep[6]  = (uint8_t)(div & 0xFF);
-    rep[7]  = (uint8_t)((div >> 8) & 0xFF);
-    rep[8]  = (uint8_t)(tick & 0xFFu);
-    rep[9]  = (uint8_t)((tick >> 8) & 0xFFu);
-    rep[10] = (uint8_t)((tick >> 16) & 0xFFu);
-    rep[11] = (uint8_t)((tick >> 24) & 0xFFu);
-    rep[12] = 0xA5u;
-    send_reply(0xF4u, rep, 13u);
-}
-
-static void handle_f5(const nb_pkt_t *pkt, f2z_rt_t *rt) {
-    const uint8_t *d = (const uint8_t *)pkt->data;
-    int cleared_peak = 0;
-    if (pkt->len == 1u && d != 0 && d[0] == 0x5Au) {
-        cleared_peak = 1;
-    } else if (pkt->len == 8u && d != 0) {
-        uint32_t nz = 0u;
-        for (uint32_t i = 0; i < 8u; i++) nz |= d[i];
-        if (nz != 0u) return;
-        cleared_peak = 1;
-    } else if (pkt->len == 11u && d != 0) {
-        if (d[0] != 3u || d[1] > 1u || d[2] > 100u || d[10] != 0xA5u) return;
-        uint8_t m = d[3] & 7u;
-        uint8_t f = (d[3] >> 3) & 0x1Fu;
-        if (m > 5u || f > 9u) return;
-        if (d[1] == 0u) {
-            rt->nitro_source = 0u;
-        } else if (rt->nitro_source == 0u || rt->nitro_source == 4u) {
-            rt->nitro_source = 3u;
-            rt->custom_trigger_type = 1u; /* Peak % when enabled via legacy F5 */
-        }
-        rt->peak_percent = d[2];
-        rt->nitro_word0  = unpack_mode_hz_rgb(d[3], d[4], d[5], d[6]);
-        rt->nitro_word1  = (rt->nitro_word1 & 0xFF000000u) | ((uint32_t)d[7] << 16) | ((uint32_t)d[8] << 8) | d[9];
-    } else if (pkt->len != 0u) {
-        return;
-    }
-
-    uint8_t enabled = (rt->nitro_source != 0u && rt->nitro_source != 4u) ? 1u : 0u;
-    uint32_t tick = 0u;
-    int16_t raw  = 0;
-    int16_t peak = 0;
-    uint8_t flags = 0u;
-    uint8_t pct   = 0u;
-    if (!cleared_peak) {
-        tick = stock_get_tick();
-        sample_power_and_throttle(rt, tick);
-        flags = (uint8_t)(rt->last_power_flags & 0x0Fu);
-        if (!enabled) flags &= ~4u; /* Match PowerPeakProtocol.isReply strict check */
-        raw   = (int16_t)rt->last_raw_power;
-        peak  = (int16_t)rt->raw_power_peak;
-        pct   = (uint8_t)rt->last_peak_pct;
-    } else {
-        rt->raw_power_peak = 0;
-        rt->last_peak_pct  = 0;
-        rt->last_power_flags &= ~0x0Fu;
-    }
-
-    uint8_t rep[21];
-    rep[0]  = 3u;
-    rep[1]  = enabled;
-    rep[2]  = (uint8_t)rt->peak_percent;
-    rep[3]  = pack_mode_hz(rt->nitro_word0);
-    rep[4]  = (uint8_t)((rt->nitro_word0 >> 16) & 0xFFu);
-    rep[5]  = (uint8_t)((rt->nitro_word0 >> 8)  & 0xFFu);
-    rep[6]  = (uint8_t)( rt->nitro_word0        & 0xFFu);
-    rep[7]  = (uint8_t)((rt->nitro_word1 >> 16) & 0xFFu);
-    rep[8]  = (uint8_t)((rt->nitro_word1 >> 8)  & 0xFFu);
-    rep[9]  = (uint8_t)( rt->nitro_word1        & 0xFFu);
-    rep[10] = flags;
-    rep[11] = (uint8_t)(raw & 0xFF);
-    rep[12] = (uint8_t)((raw >> 8) & 0xFF);
-    rep[13] = (uint8_t)(peak & 0xFF);
-    rep[14] = (uint8_t)((peak >> 8) & 0xFF);
-    rep[15] = pct;
-    rep[16] = (uint8_t)(tick & 0xFFu);
-    rep[17] = (uint8_t)((tick >> 8) & 0xFFu);
-    rep[18] = (uint8_t)((tick >> 16) & 0xFFu);
-    rep[19] = (uint8_t)((tick >> 24) & 0xFFu);
-    rep[20] = 0xA5u;
-    send_reply(0xF5u, rep, 21u);
-}
-
-/* F8: F2z 110 extended lighting & trigger status/control (version=1, 22B reply) */
-static void handle_f8(const nb_pkt_t *pkt, f2z_rt_t *rt) {
-    const uint8_t *d = (const uint8_t *)pkt->data;
-    if (pkt->len == 11u && d != 0) {
-        /* Write extended params: [ver=1, nitro_source(0..4), trig_type(0..2), kw_lo, kw_hi,
-           thr_pct(1..100), dim_follow(0..1), park_bshift(1..5), ride_bshift(1..5), nitro_bshift(1..5), 0xA5] */
-        if (d[0] != 1u || d[1] > 4u || d[2] > 2u || d[5] < 1u || d[5] > 100u || d[6] > 1u || d[10] != 0xA5u) {
-            return;
-        }
-        uint32_t watts = (uint32_t)d[3] | ((uint32_t)d[4] << 8);
-        if (watts < 100u || watts > 30000u) return;
-        rt->nitro_source         = d[1];
-        rt->custom_trigger_type  = d[2];
-        rt->power_kw_watts       = watts;
-        rt->throttle_percent     = d[5];
-        rt->follow_headlight_dim = d[6];
-        if (d[7] >= 1u && d[7] <= 5u) rt->park_word1  = ((uint32_t)d[7] << 24) | (rt->park_word1  & 0x00FFFFFFu);
-        if (d[8] >= 1u && d[8] <= 5u) rt->ride_word1  = ((uint32_t)d[8] << 24) | (rt->ride_word1  & 0x00FFFFFFu);
-        if (d[9] >= 1u && d[9] <= 5u) rt->nitro_word1 = ((uint32_t)d[9] << 24) | (rt->nitro_word1 & 0x00FFFFFFu);
-    } else if (pkt->len != 0u) {
-        return;
-    }
-
-    uint32_t tick = stock_get_tick();
-    sample_power_and_throttle(rt, tick);
-
-    uint8_t rep[22];
-    rep[0]  = 1u; /* F8 version */
-    rep[1]  = (uint8_t)rt->nitro_source;
-    rep[2]  = (uint8_t)rt->custom_trigger_type;
-    rep[3]  = (uint8_t)(rt->power_kw_watts & 0xFFu);
-    rep[4]  = (uint8_t)((rt->power_kw_watts >> 8) & 0xFFu);
-    rep[5]  = (uint8_t)rt->throttle_percent;
-    rep[6]  = (uint8_t)rt->follow_headlight_dim;
-    rep[7]  = (uint8_t)((rt->park_word1  >> 24) & 0xFFu);
-    rep[8]  = (uint8_t)((rt->ride_word1  >> 24) & 0xFFu);
-    rep[9]  = (uint8_t)((rt->nitro_word1 >> 24) & 0xFFu);
-    rep[10] = (uint8_t)(rt->last_stock_color & 0xFFu);
-    rep[11] = (uint8_t)(rt->last_stock_mode  & 0xFFu);
-    rep[12] = (uint8_t)(rt->active_zone      & 0xFFu);
-    rep[13] = (uint8_t)(rt->status_flags     & 0xFFu);
-    rep[14] = (uint8_t)(rt->last_throttle_pct & 0xFFu);
-    rep[15] = *(volatile uint8_t *)ADDR_HEADLIGHT_DIM;
-    int16_t watts = (int16_t)rt->last_norm_watts;
-    rep[16] = (uint8_t)(watts & 0xFF);
-    rep[17] = (uint8_t)((watts >> 8) & 0xFF);
-    uint16_t spd10 = (uint16_t)(rt->last_speed_mkmh / 100u); /* 0.1 km/h */
-    rep[18] = (uint8_t)(spd10 & 0xFFu);
-    rep[19] = (uint8_t)((spd10 >> 8) & 0xFFu);
-    rep[20] = (uint8_t)(rt->nitro_active ? 1u : 0u);
-    rep[21] = 0xA5u;
-    send_reply(0xF8u, rep, 22u);
-}
-
-__attribute__((used))
-int f2z_rx_hook(const nb_pkt_t *pkt) {
-    if (pkt == 0) return 0;
-    if (pkt->proto != 0x66u || pkt->chn != 0x02u) return 0;
-    if (pkt->src != 0x3Eu || pkt->dst != 0x01u || pkt->cmd != 0x70u) return 0;
-
-    uint16_t idx = pkt->index;
-    if (idx != 0xF1u && idx != 0xF4u && idx != 0xF5u && idx != 0xF8u) {
-        return 0;
-    }
-
-    rt_ensure_init();
-    f2z_rt_t *rt = rt_ptr();
-    if (idx == 0xF1u)      handle_f1(pkt, rt);
-    else if (idx == 0xF4u) handle_f4(pkt, rt);
-    else if (idx == 0xF5u) handle_f5(pkt, rt);
-    else                   handle_f8(pkt, rt);
-    return 1;
-}
-
-/* ---------------- Naked Thumb-2 Entry Trampolines (100% ABI & Stack-Alignment Safe) ---------------- */
+/* ---------------- Naked Thumb-2 Entry Trampoline (100% ABI & Stack-Alignment Safe) ---------------- */
 
 /*
  * Hook 1 at payload 0x019FD8 (VA 0x0002A3D8):
@@ -846,30 +564,6 @@ void hook_rgb_flush_trampoline(void) {
         "ldr   r3, =0x2000F5A0      \n"  /* Exact displaced instruction #1 */
         "push  {r4}                 \n"  /* Exact displaced instruction #2 */
         "ldr   r12, =0x0002A3DD     \n"  /* Resume VA 0x0002A3DC | 1 (Thumb) */
-        "bx    r12                  \n"
-        ".ltorg                     \n"
-    );
-}
-
-/*
- * Hook 2 at payload 0x02B6A0 (VA 0x0003BAA0):
- *   Displaced: PUSH {r4, r5, lr}; SUB sp, #0x12C
- *   Resume:    VA 0x0003BAA4 (payload 0x02B6A4: CMP r0, #0; BEQ 0x02B776)
- */
-__attribute__((naked, used))
-void hook_rx_trampoline(void) {
-    __asm__ volatile (
-        "cbz   r0, 1f               \n"  /* Fast-path NULL r0 directly to stock null check! */
-        "push  {r0-r3, r12, lr}     \n"  /* 6 regs = 24 bytes (8-byte stack aligned) */
-        "bl    f2z_rx_hook          \n"
-        "cmp   r0, #0               \n"
-        "pop   {r0-r3, r12, lr}     \n"  /* POP does not modify APSR flags */
-        "beq   1f                   \n"  /* Not consumed -> run stock handler */
-        "bx    lr                   \n"  /* Consumed -> return cleanly to caller */
-        "1:                         \n"
-        "push  {r4, r5, lr}         \n"  /* Exact displaced instruction #1 (0x02B6A0) */
-        "sub   sp, #0x12c           \n"  /* Exact displaced instruction #2 (0x02B6A2) */
-        "ldr   r12, =0x0003BAA5     \n"  /* Resume VA 0x0003BAA4 | 1 (CMP r0,#0; BEQ ...) */
         "bx    r12                  \n"
         ".ltorg                     \n"
     );

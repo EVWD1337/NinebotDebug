@@ -13,9 +13,9 @@ import java.util.zip.CRC32;
  */
 final class F2zLightingFirmwareBuilder {
     static final String BASE_ASSET = "F2Z_DIS_v865_lighting_v1.bin";
-    static final int BASE_ENCRYPTED_SIZE = 416616;
+    static final int BASE_ENCRYPTED_SIZE = 414800;
     static final String BASE_SHA256 =
-            "0BC76FCFD5E761192C0DC51E4F67D8964B737476027A0DC7A02EC1A0E8E543B1";
+            "8FF36B1EDE04AE5A6BAAA5C00BB244B951ECAC09C3B8307A5B1B9EA3F1147E3F";
 
     static final int HEADER_SIZE = 0x400;
     static final int SPEED_CAP_FILE_OFFSET = 0x275A4; // 0x400 + 0x271A4 (VA 0x000375A4)
@@ -24,8 +24,7 @@ final class F2zLightingFirmwareBuilder {
     static final byte SPEED_CAP_NOP_LO = 0x00;        // nop (F2Z_DIS_v865_25.bin)
     static final byte SPEED_CAP_NOP_HI = (byte) 0xBF;
     static final int RX_HOOK_FILE_OFFSET = 0x02BAA0;  // 0x400 + 0x02B6A0 (VA 0x0003BAA0)
-    static final byte[] RX_STOCK_BYTES = {0x30, (byte) 0xB5, (byte) 0xCB, (byte) 0xB0}; // push {r4,r5,lr}; sub sp,#0x12c
-    static final byte[] RX_HOOK_BYTES  = {0x39, (byte) 0xF0, 0x36, (byte) 0xB9};        // b.w #0x00074d10
+    static final byte[] RX_STOCK_BYTES = {0x30, (byte) 0xB5, (byte) 0xCB, (byte) 0xB0}; // 100% stock prologue
     static final int CONFIG_FILE_OFFSET = 0x64CA0; // 0x400 header + 0x648A0 stock payload end
     static final int CONFIG_MAGIC = 0x4C5A3246;    // "F2ZL"
     static final int CONFIG_VERSION = 1;
@@ -82,12 +81,9 @@ final class F2zLightingFirmwareBuilder {
             plain[SPEED_CAP_FILE_OFFSET] = SPEED_CAP_STOCK_LO;
             plain[SPEED_CAP_FILE_OFFSET + 1] = SPEED_CAP_STOCK_HI;
         }
-        if (!matchesBytes(plain, RX_HOOK_FILE_OFFSET, RX_STOCK_BYTES)
-                && !matchesBytes(plain, RX_HOOK_FILE_OFFSET, RX_HOOK_BYTES)) {
-            throw new IllegalStateException("蓝牙 RX 入口指令校验失败");
+        if (!matchesBytes(plain, RX_HOOK_FILE_OFFSET, RX_STOCK_BYTES)) {
+            throw new IllegalStateException("蓝牙 RX 入口非原厂指令，终止打包");
         }
-        byte[] desiredRx = config.safeModeNoBleHook ? RX_STOCK_BYTES : RX_HOOK_BYTES;
-        System.arraycopy(desiredRx, 0, plain, RX_HOOK_FILE_OFFSET, desiredRx.length);
 
         // Write 20 configuration words at CONFIG_FILE_OFFSET (0x64CA0..0x64CEF)
         writeIntLE(plain, CONFIG_FILE_OFFSET + 0x00, CONFIG_MAGIC);
@@ -135,7 +131,7 @@ final class F2zLightingFirmwareBuilder {
                 || readIntLE(verifyPlain, CONFIG_FILE_OFFSET + 0x20) != config.nitroSource
                 || verifyPlain[SPEED_CAP_FILE_OFFSET] != expSpdLo
                 || verifyPlain[SPEED_CAP_FILE_OFFSET + 1] != expSpdHi
-                || !matchesBytes(verifyPlain, RX_HOOK_FILE_OFFSET, desiredRx)) {
+                || !matchesBytes(verifyPlain, RX_HOOK_FILE_OFFSET, RX_STOCK_BYTES)) {
             throw new IllegalStateException("重加密后配置自检失败");
         }
         return encrypted;
@@ -169,7 +165,6 @@ final class F2zLightingFirmwareBuilder {
         cfg.followHeadlightDim = readIntLE(plain, CONFIG_FILE_OFFSET + 0x40) != 0;
         cfg.unlockSpeedDisplay25 = plain[SPEED_CAP_FILE_OFFSET] == SPEED_CAP_NOP_LO
                 && plain[SPEED_CAP_FILE_OFFSET + 1] == SPEED_CAP_NOP_HI;
-        cfg.safeModeNoBleHook = matchesBytes(plain, RX_HOOK_FILE_OFFSET, RX_STOCK_BYTES);
         cfg.bootDelayMs = readIntLE(plain, CONFIG_FILE_OFFSET + 0x44);
         cfg.sanitize();
         return cfg;

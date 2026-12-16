@@ -22,7 +22,7 @@ CAVE_OFF   = 0x0648A0
 CAVE_VA    = FLASH_BASE + CAVE_OFF   # 0x00074CA0
 
 HOOK_RGB_OFF = 0x019FD8
-HOOK_RX_OFF  = 0x02B6A0
+RX_STOCK_OFF = 0x02B6A0  # Kept 100% stock (30 b5 cb b0), ZERO BLE RX hook!
 SBRK_LIT_OFF = 0x0426EC
 SPEED_CAP_OFF = 0x271A4  # VA 0x000375A4: bgt #0x37676 (67 dc) -> nop (00 bf), exact match to F2Z_DIS_v865_25.bin
 
@@ -202,12 +202,11 @@ def main():
     bin_out.write_bytes(cave)
 
     va_rgb = symbols["hook_rgb_flush_trampoline"][0] & ~1
-    va_rx  = symbols["hook_rx_trampoline"][0] & ~1
     va_cfg = symbols["f2z_cfg"][0]
-    print(f"Symbols: f2z_cfg=0x{va_cfg:08x}, hook_rgb=0x{va_rgb:08x}, hook_rx=0x{va_rx:08x}, cave_len={len(cave)}B")
+    print(f"Symbols: f2z_cfg=0x{va_cfg:08x}, hook_rgb=0x{va_rgb:08x}, cave_len={len(cave)}B (zero BLE RX hook)")
     assert va_cfg == CAVE_VA
 
-    # Load clean stock F2z 110 DIS v865
+    # Load clean stock F2Z 110/90 DIS v865
     stock_enc = (ASSETS / "F2Z_DIS_v865_stock.bin").read_bytes()
     stock_dec = tea_decrypt(stock_enc)
     assert stock_dec[:12] == b"RAW F2ZVCU\x00\x00"
@@ -220,7 +219,7 @@ def main():
     # Verify original bytes before patching!
     assert struct.unpack_from("<I", payload, SBRK_LIT_OFF)[0] == 0x2002FC00
     assert payload[HOOK_RGB_OFF:HOOK_RGB_OFF + 4] == bytes.fromhex("0f4b10b4")
-    assert payload[HOOK_RX_OFF:HOOK_RX_OFF + 4]   == bytes.fromhex("30b5cbb0")
+    assert payload[RX_STOCK_OFF:RX_STOCK_OFF + 4] == bytes.fromhex("30b5cbb0")
     assert payload[SPEED_CAP_OFF:SPEED_CAP_OFF + 2] == bytes.fromhex("67dc")
 
     # 1. Shrink _sbrk heap top: 0x2002FC00 -> 0x2002FB00 (reserving 256B at 0x2002FB00..0x2002FBFF)
@@ -229,25 +228,21 @@ def main():
     # 1b. Apply original repo 25 km/h speedometer display-cap patch (identical to F2Z_DIS_v865_25.bin)
     payload[SPEED_CAP_OFF:SPEED_CAP_OFF + 2] = bytes.fromhex("00bf")
 
-    # 2. Patch Hook 1 (RGB flush) & Hook 2 (BLE RX)
+    # 2. Patch ONLY Hook 1 (RGB flush); BLE RX at 0x02B6A0 remains 100% stock!
     bw_rgb = encode_thumb_bw(FLASH_BASE + HOOK_RGB_OFF, va_rgb)
-    bw_rx  = encode_thumb_bw(FLASH_BASE + HOOK_RX_OFF,  va_rx)
     payload[HOOK_RGB_OFF:HOOK_RGB_OFF + 4] = bw_rgb
-    payload[HOOK_RX_OFF:HOOK_RX_OFF + 4]   = bw_rx
 
     # Verify B.W & NOP disassembly with Capstone!
     md = Cs(CS_ARCH_ARM, CS_MODE_THUMB)
     spd_ins = list(md.disasm(payload[SPEED_CAP_OFF:SPEED_CAP_OFF + 2], FLASH_BASE + SPEED_CAP_OFF))
     assert len(spd_ins) == 1 and spd_ins[0].mnemonic == "nop"
     print(f"  Speed25   @0x{SPEED_CAP_OFF:05x}: {spd_ins[0].mnemonic} (display cap >25.099 km/h unlocked)")
-    for label, off, bs, exp_va in [
-        ("Hook1 RGB", HOOK_RGB_OFF, bw_rgb, va_rgb),
-        ("Hook2 RX",  HOOK_RX_OFF,  bw_rx,  va_rx),
-    ]:
-        ins = list(md.disasm(bs, FLASH_BASE + off))
-        assert len(ins) == 1 and ins[0].mnemonic == "b.w"
-        print(f"  {label} @0x{off:05x}: {ins[0].mnemonic} {ins[0].op_str} (expected 0x{exp_va:08x})")
-        assert int(ins[0].op_str.lstrip("#"), 16) == exp_va
+    rgb_ins = list(md.disasm(bw_rgb, FLASH_BASE + HOOK_RGB_OFF))
+    assert len(rgb_ins) == 1 and rgb_ins[0].mnemonic == "b.w"
+    print(f"  Hook1 RGB @0x{HOOK_RGB_OFF:05x}: {rgb_ins[0].mnemonic} {rgb_ins[0].op_str} (expected 0x{va_rgb:08x})")
+    assert int(rgb_ins[0].op_str.lstrip("#"), 16) == va_rgb
+    assert payload[RX_STOCK_OFF:RX_STOCK_OFF + 4] == bytes.fromhex("30b5cbb0")
+    print(f"  BLE RX    @0x{RX_STOCK_OFF:05x}: UNTOUCHED STOCK (30 b5 cb b0)")
 
     # 3. Append cave & update header length + CRC-32
     payload.extend(cave)

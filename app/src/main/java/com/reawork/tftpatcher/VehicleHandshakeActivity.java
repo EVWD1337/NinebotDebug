@@ -51,9 +51,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     private static final int REQUEST_PERMISSIONS = 2001;
     private static final int REQUEST_PICK_DIS_FIRMWARE = 2002;
     private static final int REQUEST_PICK_TFT_FIRMWARE = 2003;
-    private static final int REQUEST_EXPORT_F2Z_LIGHTING = 2004;
     private static final int REQUEST_WIFI_PERMISSION = 2004;
     private static final int REQUEST_ENABLE_BLUETOOTH = 2005;
+    private static final int REQUEST_EXPORT_F2Z_LIGHTING = 2006;
     private static final String FIRMWARE_MZMIX_V1 = "MZMIX2024";
     private static final String FIRMWARE_MZMAX2025 = "MZMAX2025";
     private static final String FIRMWARE_MZ3_30 = "MZ3 30";
@@ -62,7 +62,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     private static final String FIRMWARE_MMAX2_110P = "Mmax2 110P";
     private static final String FIRMWARE_MMAX110_MK2 = "MMax110MK2";
     private static final String FIRMWARE_MZMIX25 = "MZ MIX 25";
-    private static final String FIRMWARE_F2Z_110 = "F2z 110";
+    private static final String FIRMWARE_F2Z_110 = "F2Z 110/90";
     private static final String FIRMWARE_F2Z_110MAX = "F2z 110 Max";
     private static final String FIRMWARE_CZ90 = "Cz90";
     private static final String FIRMWARE_NZMIX = "NZMIX";
@@ -232,6 +232,8 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     private long powerPeakOpenEpoch;
     private Button pBreathFirmwareButton;
     private Button f2zLightingStudioButton;
+    private TextView f2zCompatNoticeView;
+    private TextView lightingHintView;
     private F2zLightingConfig f2zLightingConfig = F2zLightingConfig.defaults();
     private F2zLightingConfig pendingExportF2zConfig;
     private LinearLayout lightingSection;
@@ -449,6 +451,18 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         AppMotion.pressFeedback(model);
         model.setOnClickListener(v -> showFirmwarePopup());
         root.addView(model);
+        f2zCompatNoticeView = AppUi.text(
+                this,
+                "注意：当前方案仅适用于 F2Z 110 / F2Z 90（DIS 3.5.5 · RAW F2ZVCU）；因固件版本不一致，F2Z 110MAX 不能使用！",
+                12,
+                AppUi.ACCENT
+        );
+        f2zCompatNoticeView.setPadding(dp(14), dp(10), dp(14), dp(10));
+        f2zCompatNoticeView.setBackground(AppUi.shape(this, AppUi.SURFACE, AppUi.BORDER, 14));
+        LinearLayout.LayoutParams f2zNoticeLp = new LinearLayout.LayoutParams(-1, -2);
+        f2zNoticeLp.topMargin = dp(8);
+        f2zCompatNoticeView.setVisibility(isF2z110Profile() ? View.VISIBLE : View.GONE);
+        root.addView(f2zCompatNoticeView, f2zNoticeLp);
         lightingSection = AppUi.column(this);
         lightingSection.setVisibility(
                 FIRMWARE_MZMIX_V1.equals(selectedFirmware) || isF2z110Profile()
@@ -458,7 +472,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         LinearLayout lights = AppUi.card(this);
         lights.setPadding(dp(14), dp(14), dp(14), dp(14));
         f2zLightingStudioButton = createOperationButton(
-                "F2z 110 全彩氛围灯工作台\n三路灯效 · 触发配置 · 定制固件生成");
+                "F2Z 110/90 全彩氛围灯工作台\n三路灯效 · 触发配置 · 定制固件生成");
         f2zLightingStudioButton.setVisibility(isF2z110Profile() ? View.VISIBLE : View.GONE);
         f2zLightingStudioButton.setEnabled(true);
         f2zLightingStudioButton.setOnClickListener(v -> showF2zLightingStudio());
@@ -480,9 +494,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         displayCapButton.setEnabled(false);
         displayCapButton.setOnClickListener(v -> showDisplayCap());
         lightingSection.addView(displayCapButton);
-        TextView hint = AppUi.text(this, "连接并认证后可调整灯光", 12, AppUi.MUTED);
-        hint.setPadding(dp(2), dp(14), 0, 0);
-        lightingSection.addView(hint);
+        lightingHintView = AppUi.text(this, "连接并认证后可调整灯光", 12, AppUi.MUTED);
+        lightingHintView.setPadding(dp(2), dp(14), 0, 0);
+        lightingSection.addView(lightingHintView);
 
         mz3SpeedSection = AppUi.column(this);
         mz3SpeedSection.setVisibility(View.GONE);
@@ -881,6 +895,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     private void updateFirmwareSelector() {
         boolean isMzMix = FIRMWARE_MZMIX_V1.equals(selectedFirmware);
         boolean isF2z = isF2z110Profile();
+        if (f2zCompatNoticeView != null) {
+            f2zCompatNoticeView.setVisibility(isF2z ? View.VISIBLE : View.GONE);
+        }
         if (lightingSection != null) {
             lightingSection.setVisibility(isMzMix || isF2z ? View.VISIBLE : View.GONE);
         }
@@ -894,15 +911,23 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         if (runningLightButton != null) {
             runningLightButton.setVisibility(isMzMix ? View.VISIBLE : View.GONE);
         }
+        if (powerDiagnosticButton != null) {
+            powerDiagnosticButton.setVisibility(isMzMix ? View.VISIBLE : View.GONE);
+        }
         if (displayCapButton != null) {
             displayCapButton.setVisibility(isMzMix ? View.VISIBLE : View.GONE);
+        }
+        if (lightingHintView != null) {
+            lightingHintView.setText(isF2z
+                    ? "仅适用于 F2Z 110/90（因固件版本不一致，F2Z 110MAX 不能使用）；不读取实时数据，调整灯效后请直接生成并刷入 DIS"
+                    : "连接并认证后可调整灯光");
         }
         if (homeModelView != null) homeModelView.setText(selectedFirmware);
         if (pBreathFirmwareButton != null) {
             View group = (View) pBreathFirmwareButton.getParent();
             group.setVisibility(isMzMix || isF2z ? View.VISIBLE : View.GONE);
             pBreathFirmwareButton.setText(isF2z
-                    ? "F2z 110 全彩灯效＋解25显固件 v1\n洁净 RAW F2ZVCU (3.5.5) · 自定义配置并刷入"
+                    ? "F2Z 110/90 全彩灯效＋解25显固件\n洁净 RAW F2ZVCU (3.5.5) · F2Z 110MAX 不可用"
                     : "灯效固件 v14\nP 档与行车灯 · 可调爆闪");
         }
         boolean hasSpeedDis = hasDisSpeedFirmwareForSelection();
@@ -1036,8 +1061,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
             runningLightButton.setEnabled(pBreathReady);
         }
         if (powerDiagnosticButton != null) {
-            powerDiagnosticButton.setEnabled(
-                    pBreathReady || (client.isAuthenticated() && f2zLightReady));
+            powerDiagnosticButton.setEnabled(pBreathReady);
         }
         if (displayCapButton != null) displayCapButton.setEnabled(pBreathReady);
         if (pBreathFirmwareButton != null) {
@@ -1045,7 +1069,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
                     (pBreathReady && hasPBreathFirmwareAsset())
                             || (f2zLightReady && hasF2zLightingAsset()));
         }
-        status("已选择 " + selectedFirmware + " 固件");
+        status(isF2z
+                ? "已选择 F2Z 110/90 固件（注意：因固件版本不一致，F2Z 110MAX 不能使用）"
+                : "已选择 " + selectedFirmware + " 固件");
     }
 
     private String operationProfileLabel() {
@@ -1080,7 +1106,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
             return "F2z 110 Max v2401";
         }
         if (isF2z110Profile()) {
-            return "F2z 110 v865";
+            return "F2Z 110/90 v865";
         }
         if (isCz90Profile()) {
             return "Cz90 DIS v1323";
@@ -2368,7 +2394,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
             return;
         }
         if (!FIRMWARE_MZMIX_V1.equals(selectedFirmware)) {
-            status("独立灯效固件仅适用于 MZMIX2024 DIS v601 或 F2z 110 DIS 3.5.5。");
+            status("独立灯效固件仅适用于 MZMIX2024 DIS v601 或 F2Z 110/90 DIS 3.5.5。");
             return;
         }
         if (!client.isAuthenticated() || otaInProgress || lightCommandInProgress) {
@@ -2521,8 +2547,8 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     }
 
     private void showPowerDiagnostic() {
-        if (!FIRMWARE_MZMIX_V1.equals(selectedFirmware) && !isF2z110Profile()) {
-            status("请先选择 MZMIX2024 或 F2z 110 固件方案。");
+        if (!FIRMWARE_MZMIX_V1.equals(selectedFirmware)) {
+            status("请先选择 MZMIX2024 固件方案。");
             return;
         }
         if (!client.isAuthenticated() || otaInProgress || lightCommandInProgress || client.isOtaInProgress()) {
@@ -3190,8 +3216,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         }
         pBreathColorButton.setEnabled(pBreathReady);
         runningLightButton.setEnabled(pBreathReady);
-        powerDiagnosticButton.setEnabled(
-                pBreathReady || (connected && client.isAuthenticated() && f2zStudioReady));
+        powerDiagnosticButton.setEnabled(pBreathReady);
         displayCapButton.setEnabled(pBreathReady);
         pBreathFirmwareButton.setEnabled(
                 (pBreathReady && hasPBreathFirmwareAsset())
@@ -3323,7 +3348,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
 
     private void showF2zLightingStudio() {
         if (!isF2z110Profile()) {
-            status("F2z 110 全彩氛围灯工作台仅适用于 F2z 110 (RAW F2ZVCU / 3.5.5)。");
+            status("全彩氛围灯工作台仅适用于 F2Z 110/90（因固件版本不一致，F2Z 110MAX 不能使用）。");
             return;
         }
         if (otaInProgress || lightCommandInProgress) {
@@ -3333,19 +3358,6 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         new F2zLightingStudioDialog(this, f2zLightingConfig, new F2zLightingStudioDialog.Actions() {
             @Override public boolean isVehicleReady() {
                 return client.isAuthenticated() && !otaInProgress && !lightCommandInProgress;
-            }
-            @Override public java.util.concurrent.CompletableFuture<F2zLightingStudioDialog.LiveState> readLiveState() {
-                return trackF2zBle(client.readF2zLightingState());
-            }
-            @Override public java.util.concurrent.CompletableFuture<F2zLightingStudioDialog.LiveState> applyLive(F2zLightingConfig cfg) {
-                f2zLightingConfig = cfg.copy();
-                return trackF2zBle(client.applyF2zLightingConfig(cfg));
-            }
-            @Override public java.util.concurrent.CompletableFuture<F2zLightingStudioDialog.LiveState> resetLiveDefaults() {
-                return trackF2zBle(client.resetF2zLightingDefaults());
-            }
-            @Override public java.util.concurrent.CompletableFuture<F2zLightingStudioDialog.LiveState> clearPeak() {
-                return trackF2zBle(client.clearF2zPowerPeak());
             }
             @Override public void flashCustomFirmware(F2zLightingConfig cfg) {
                 f2zLightingConfig = cfg.copy();
@@ -3358,40 +3370,27 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         }).show();
     }
 
-    private java.util.concurrent.CompletableFuture<F2zLightingStudioDialog.LiveState> trackF2zBle(
-            java.util.concurrent.CompletableFuture<F2zLightingStudioDialog.LiveState> future) {
-        lightCommandInProgress = true;
-        updateConnectionUi(client.isAuthenticated());
-        future.whenComplete((state, err) -> runOnUiThread(() -> {
-            lightCommandInProgress = false;
-            if (!isFinishing() && !isDestroyed()) updateConnectionUi(client.isAuthenticated());
-        }));
-        return future;
-    }
-
     private void confirmFlashF2zCustomLighting(F2zLightingConfig cfg) {
         if (!isF2z110Profile() || !client.isAuthenticated() || otaInProgress) {
-            status("请先连接并完成 F2z 110 车辆认证。");
+            status("请先连接并完成 F2Z 110/90 车辆认证。");
             return;
         }
-        String bleScope = cfg.safeModeNoBleHook
-                ? "极简安全模式（零蓝牙 Hook · 100% 保留原厂通信/OTA）"
-                : "完整模式（含蓝牙实时调灯 Hook）";
         String spdScope = cfg.unlockSpeedDisplay25
                 ? " + 解除 25 km/h 表显上限（不改电机限速）"
                 : "（不动速度/动力逻辑）";
-        String scopeLine = "改动范围：氛围灯 · " + bleScope + spdScope + " · 不动 TFT\n\n";
+        String scopeLine = "改动范围：纯静态氛围灯（零蓝牙 Hook · 100% 原厂通信/OTA）" + spdScope + " · 不动 TFT\n\n";
         new AppDialog.Builder(this)
-                .setTitle("确认刷入 F2z 110 定制氛围灯固件")
+                .setTitle("确认刷入 F2Z 110/90 定制氛围灯固件")
                 .setMessage(
-                        "目标车型：F2z 110（容器 RAW F2ZVCU · 洁净 3.5.5 底包）\n"
+                        "目标车型：F2Z 110 / F2Z 90（容器 RAW F2ZVCU · 洁净 3.5.5 底包）\n"
+                                + "兼容提醒：因固件版本不一致，F2Z 110MAX 严禁刷入本固件！\n"
                                 + scopeLine
                                 + cfg.summaryText()
                                 + "\n\n如遇异常可随时使用“恢复原厂固件”回滚至 F2Z_DIS_v865_stock.bin。\n"
                                 + "写入期间请保持车辆静止并上电，不要锁车或断开蓝牙。"
                 )
                 .setPositiveButton("生成并写入 DIS", (dialog, which) -> showFinalFirmwareConfirmation(
-                        "F2z 110 DIS 定制氛围灯",
+                        "F2Z 110/90 DIS 定制氛围灯",
                         () -> buildAndFlashF2zLighting(cfg)
                 ))
                 .setNegativeButton("取消", null)
@@ -3401,7 +3400,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     private void buildAndFlashF2zLighting(F2zLightingConfig cfg) {
         otaInProgress = true;
         updateConnectionUi(true);
-        status("正在本地生成并校验 F2z 110 定制灯效固件…");
+        status("正在本地生成并校验 F2Z 110/90 定制灯效固件…");
         reportView.append("\n\n[F2Z LIGHTING] building custom firmware\n" + cfg.summaryText());
         new Thread(() -> {
             try {
@@ -3410,7 +3409,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
                 String sha = toHex(MessageDigest.getInstance("SHA-256").digest(patched));
                 runOnUiThread(() -> {
                     reportView.append("\n[F2Z LIGHTING] built size=" + patched.length + " sha256=" + sha);
-                    startDisOta(patched, "F2z 110 定制氛围灯固件");
+                    startDisOta(patched, "F2Z 110/90 定制氛围灯固件");
                 });
             } catch (Exception error) {
                 runOnUiThread(() -> finishDisOtaWithError(error));
@@ -3433,7 +3432,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     }
 
     private void writeExportedF2zLighting(Uri uri, F2zLightingConfig cfg) {
-        status("正在生成并导出 F2z 110 定制灯效 .bin…");
+        status("正在生成并导出 F2Z 110/90 定制灯效 .bin…");
         new Thread(() -> {
             try {
                 byte[] baseEnc = readAsset(F2zLightingFirmwareBuilder.BASE_ASSET);

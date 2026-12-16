@@ -3,8 +3,9 @@ package com.reawork.tftpatcher;
 import java.util.Locale;
 
 /**
- * Full configuration model for F2z 110 DIS v865 (3.5.5, RAW F2ZVCU) ambient RGB lighting
+ * Full configuration model for F2Z 110/90 DIS v865 (3.5.5, RAW F2ZVCU) ambient RGB lighting
  * and optional 25 km/h dashboard speedometer display-cap unlock (matching F2Z_DIS_v865_25.bin).
+ * Pure static Flash configuration (zero BLE RX hook).
  */
 final class F2zLightingConfig {
     static final int MODE_SOLID = 0;
@@ -75,12 +76,6 @@ final class F2zLightingConfig {
             return (s << 24) | (secondRgb & 0x00FFFFFF);
         }
 
-        int packModeHz() {
-            int m = clamp(mode, 0, 5);
-            int f = clamp(freqHz, 1, 10) - 1;
-            return (f << 3) | m;
-        }
-
         static Zone fromWords(int word0, int word1) {
             int m = (word0 >>> 24) & 7;
             int f = ((word0 >>> 27) & 0x1F) + 1;
@@ -109,7 +104,6 @@ final class F2zLightingConfig {
     int exitDelayMs;        // 0..1000
     boolean followHeadlightDim; // true = follow stock 50% night dim ([0x20000ACC])
     boolean unlockSpeedDisplay25; // true = NOP 0x275A4 (remove 25 km/h speedometer display clamp)
-    boolean safeModeNoBleHook;  // true = restore stock 30 B5 CB B0 at 0x02BAA0 (zero BLE/OTA RX hook)
     int bootDelayMs;        // default 5000
 
     static F2zLightingConfig defaults() {
@@ -127,7 +121,6 @@ final class F2zLightingConfig {
         cfg.exitDelayMs = 250;
         cfg.followHeadlightDim = true;
         cfg.unlockSpeedDisplay25 = true;
-        cfg.safeModeNoBleHook = true;
         cfg.bootDelayMs = 5000;
         return cfg;
     }
@@ -147,7 +140,6 @@ final class F2zLightingConfig {
         c.exitDelayMs = exitDelayMs;
         c.followHeadlightDim = followHeadlightDim;
         c.unlockSpeedDisplay25 = unlockSpeedDisplay25;
-        c.safeModeNoBleHook = safeModeNoBleHook;
         c.bootDelayMs = bootDelayMs;
         return c;
     }
@@ -185,14 +177,13 @@ final class F2zLightingConfig {
                 ? "不限速" : String.format(Locale.US, "≥%.1f km/h", minSpeedMkmh / 1000.0);
         return String.format(
                 Locale.US,
-                "P档：%s #%06X  |  行车：%s #%06X\n氮气：%s (%dHz)  |  %s\n起速：%s · 确认 %dms / 退出 %dms · 夜间降亮：%s\n速度显示：%s\n通信模式：%s",
+                "P档：%s #%06X  |  行车：%s #%06X\n氮气：%s (%dHz)  |  %s\n起速：%s · 确认 %dms / 退出 %dms · 夜间降亮：%s\n速度显示：%s\n通信安全：零蓝牙 Hook（100%% 原厂通信/OTA）",
                 MODE_LABELS[park.mode], park.primaryRgb & 0xFFFFFF,
                 RIDE_MODE_LABELS[ride.mode], ride.primaryRgb & 0xFFFFFF,
                 MODE_LABELS[nitro.mode], nitro.freqHz, trigDesc,
                 minSpd, confirmDelayMs, exitDelayMs,
                 followHeadlightDim ? "跟随大灯50%" : "始终100%",
-                unlockSpeedDisplay25 ? "已解除 25 km/h 表显上限（v865_25 补丁）" : "保留原厂 25 km/h 表显上限",
-                safeModeNoBleHook ? "极简安全模式（零蓝牙 Hook · 100% 原厂通信/OTA）" : "完整模式（含蓝牙实时调灯 Hook）"
+                unlockSpeedDisplay25 ? "已解除 25 km/h 表显上限（v865_25 补丁）" : "保留原厂 25 km/h 表显上限"
         );
     }
 
@@ -207,8 +198,7 @@ final class F2zLightingConfig {
                 : ("_油门" + throttlePercent + "pct"))
                 : "";
         String spdPart = unlockSpeedDisplay25 ? "_解25显" : "";
-        String blePart = safeModeNoBleHook ? "_极简安全" : "_含蓝牙调灯";
-        return "F2Z110_DIS355" + spdPart + blePart + "_" + srcShort + trigPart + "_" + MODE_LABELS[nitro.mode] + "_" + nitro.freqHz + "Hz.bin";
+        return "F2Z110_90_DIS355" + spdPart + "_" + srcShort + trigPart + "_" + MODE_LABELS[nitro.mode] + "_" + nitro.freqHz + "Hz.bin";
     }
 
     static int clamp(int v, int lo, int hi) {

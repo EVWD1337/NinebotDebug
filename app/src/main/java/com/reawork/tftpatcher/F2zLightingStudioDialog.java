@@ -16,36 +16,18 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import java.util.Locale;
-import java.util.concurrent.CompletableFuture;
 
 /**
- * Full-screen ambient RGB lighting studio for F2z 110 DIS v865 (3.5.5, RAW F2ZVCU).
- * Provides all 3-zone lighting & trigger options, live 30fps preview, BLE live tuning (F1/F5/F8),
- * on-device custom firmware generation + DIS OTA flashing, and .bin export.
+ * Full-screen ambient RGB lighting studio for F2Z 110/90 DIS v865 (3.5.5, RAW F2ZVCU).
+ * Pure static Flash configuration (zero BLE live-read/RX hook): 3-zone lighting & trigger options,
+ * live 30fps preview, optional 25 km/h display-cap unlock, on-device DIS OTA flashing, and .bin export.
+ * Not compatible with F2Z 110MAX (different DIS firmware version/container).
  */
 final class F2zLightingStudioDialog extends Dialog {
     interface Actions {
         boolean isVehicleReady();
-        CompletableFuture<LiveState> readLiveState();
-        CompletableFuture<LiveState> applyLive(F2zLightingConfig config);
-        CompletableFuture<LiveState> resetLiveDefaults();
-        CompletableFuture<LiveState> clearPeak();
         void flashCustomFirmware(F2zLightingConfig config);
         void exportCustomFirmware(F2zLightingConfig config);
-    }
-
-    static final class LiveState {
-        final F2zLightingBleProtocol.F1Snapshot f1;
-        final F2zLightingBleProtocol.F5Snapshot f5;
-        final F2zLightingBleProtocol.F8Snapshot f8;
-
-        LiveState(F2zLightingBleProtocol.F1Snapshot f1,
-                  F2zLightingBleProtocol.F5Snapshot f5,
-                  F2zLightingBleProtocol.F8Snapshot f8) {
-            this.f1 = f1;
-            this.f5 = f5;
-            this.f8 = f8;
-        }
     }
 
     private static final int[][] RAINBOW_32 = {
@@ -63,7 +45,6 @@ final class F2zLightingStudioDialog extends Dialog {
     private final Actions actions;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean dismissed;
-    private boolean busy;
     private int activeTab = 0; // 0=P-gear, 1=Ride, 2=Nitro+Triggers
 
     // Preview views
@@ -79,14 +60,14 @@ final class F2zLightingStudioDialog extends Dialog {
     private LinearLayout customTriggerBox;
     private final TextView[] triggerTypeButtons = new TextView[3];
     private LinearLayout fixedKwBox, peakPctBox, throttlePctBox;
-    private TextView fixedKwValue, peakPctValue, throttlePctValue, minSpeedValue, dimToggleBtn, speed25ToggleBtn, safeModeToggleBtn;
+    private TextView fixedKwValue, peakPctValue, throttlePctValue, minSpeedValue, dimToggleBtn, speed25ToggleBtn;
     private UiSlider fixedKwSlider, peakPctSlider, throttlePctSlider, minSpeedSlider;
     private final TextView[] confirmDelayButtons = new TextView[F2zLightingConfig.CONFIRM_DELAY_OPTIONS.length];
     private final TextView[] exitDelayButtons = new TextView[F2zLightingConfig.EXIT_DELAY_OPTIONS.length];
 
-    // Telemetry & action views
-    private TextView summaryView, telemetryView, statusView;
-    private TextView readLiveBtn, applyLiveBtn, resetLiveBtn, clearPeakBtn, flashBtn, exportBtn;
+    // Action views
+    private TextView summaryView, statusView;
+    private TextView flashBtn, exportBtn;
 
     private final Runnable previewTick = new Runnable() {
         @Override public void run() {
@@ -118,16 +99,29 @@ final class F2zLightingStudioDialog extends Dialog {
         header.setGravity(Gravity.CENTER_VERTICAL);
         UiIconView back = new UiIconView(context, "back", AppUi.TEXT);
         back.setContentDescription("返回");
-        back.setOnClickListener(v -> { if (!busy) dismiss(); });
+        back.setOnClickListener(v -> dismiss());
         header.addView(back, new LinearLayout.LayoutParams(dp(42), dp(48)));
         LinearLayout titleCol = AppUi.column(context);
-        TextView title = AppUi.text(context, "F2z 110 全彩氛围灯", 19, AppUi.TEXT);
+        TextView title = AppUi.text(context, "F2Z 110/90 全彩氛围灯", 19, AppUi.TEXT);
         title.setTypeface(null, Typeface.BOLD);
-        TextView subtitle = AppUi.text(context, "洁净底包 RAW F2ZVCU · 3.5.5 · 仅改氛围灯", 11, AppUi.MUTED);
+        TextView subtitle = AppUi.text(context, "洁净底包 RAW F2ZVCU · 3.5.5 · F2Z 110MAX 不可用", 11, AppUi.MUTED);
         titleCol.addView(title);
         titleCol.addView(subtitle);
         header.addView(titleCol, new LinearLayout.LayoutParams(0, -2, 1));
         root.addView(header);
+
+        // Compatibility notice banner
+        TextView compatNotice = AppUi.text(
+                context,
+                "注意：仅适用于 F2Z 110/90（DIS 3.5.5 / RAW F2ZVCU）。因固件版本不一致，F2Z 110MAX 不能使用！本方案不读取蓝牙实时数据，改色请直接生成并刷入 DIS。",
+                11,
+                AppUi.ACCENT
+        );
+        compatNotice.setPadding(dp(12), dp(8), dp(12), dp(8));
+        compatNotice.setBackground(AppUi.shape(context, AppUi.SURFACE, AppUi.BORDER, 12));
+        LinearLayout.LayoutParams compatLp = full(-2);
+        compatLp.topMargin = dp(6);
+        root.addView(compatNotice, compatLp);
 
         // Live 3-channel preview bar
         LinearLayout previewCard = AppUi.card(context);
@@ -198,7 +192,7 @@ final class F2zLightingStudioDialog extends Dialog {
         scroll.addView(body);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        statusView = AppUi.text(context, "硬件已验证为 24-bit WS2811/WS2812 全彩灯珠，可选任意 RGB", 11, AppUi.MUTED);
+        statusView = AppUi.text(context, "纯静态灯效架构：0 字节改动原厂蓝牙/OTA 通信，24-bit 全彩已实车验证", 11, AppUi.MUTED);
         statusView.setGravity(Gravity.CENTER);
         statusView.setPadding(0, dp(6), 0, dp(6));
         root.addView(statusView);
@@ -237,7 +231,6 @@ final class F2zLightingStudioDialog extends Dialog {
             sourceButtons[i] = AppUi.button(context, F2zLightingConfig.SOURCE_LABELS[i], false);
             sourceButtons[i].setTextSize(13);
             sourceButtons[i].setOnClickListener(v -> {
-                if (busy) return;
                 config.nitroSource = src;
                 refreshTriggerUi();
                 refreshSummary();
@@ -259,7 +252,6 @@ final class F2zLightingStudioDialog extends Dialog {
             triggerTypeButtons[i] = AppUi.button(context, F2zLightingConfig.TRIGGER_LABELS[i], false);
             triggerTypeButtons[i].setTextSize(12);
             triggerTypeButtons[i].setOnClickListener(v -> {
-                if (busy) return;
                 config.customTriggerType = tt;
                 refreshTriggerUi();
                 refreshSummary();
@@ -426,49 +418,10 @@ final class F2zLightingStudioDialog extends Dialog {
         LinearLayout wrap = AppUi.column(context);
         wrap.setPadding(0, dp(14), 0, 0);
 
-        // Summary + Live BLE Card
-        LinearLayout bleCard = AppUi.card(context);
-        bleCard.setPadding(dp(14), dp(14), dp(14), dp(14));
-        TextView stTitle = AppUi.text(context, "蓝牙实时调灯与诊断（已刷本灯效固件后可用）", 13, AppUi.TEXT);
-        stTitle.setTypeface(null, Typeface.BOLD);
-        bleCard.addView(stTitle);
-        telemetryView = AppUi.text(context, "连接并认证 F2z 110 后可点击“读取实时状态”查看功率/油门/原厂色阶。", 11, AppUi.MUTED);
-        telemetryView.setPadding(0, dp(6), 0, dp(10));
-        bleCard.addView(telemetryView);
-
-        LinearLayout bleRow1 = row(context);
-        readLiveBtn = AppUi.button(context, "读取实时状态", false);
-        readLiveBtn.setTextSize(12);
-        readLiveBtn.setOnClickListener(v -> runLiveAction("正在读取车辆灯效与诊断…", actions::readLiveState, true));
-        applyLiveBtn = AppUi.button(context, "即时蓝牙应用", true);
-        applyLiveBtn.setTextSize(12);
-        applyLiveBtn.setOnClickListener(v -> {
-            syncZonesFromUi();
-            runLiveAction("正在通过蓝牙下发三路灯效与触发规则…", () -> actions.applyLive(config.copy()), false);
-        });
-        bleRow1.addView(readLiveBtn, new LinearLayout.LayoutParams(0, dp(42), 1));
-        bleRow1.addView(AppUi.space(context, 8), new LinearLayout.LayoutParams(dp(8), 1));
-        bleRow1.addView(applyLiveBtn, new LinearLayout.LayoutParams(0, dp(42), 1));
-        bleCard.addView(bleRow1);
-
-        LinearLayout bleRow2 = row(context);
-        bleRow2.setPadding(0, dp(8), 0, 0);
-        resetLiveBtn = AppUi.button(context, "恢复默认灯效", false);
-        resetLiveBtn.setTextSize(12);
-        resetLiveBtn.setOnClickListener(v -> runLiveAction("正在恢复默认灯效…", actions::resetLiveDefaults, true));
-        clearPeakBtn = AppUi.button(context, "重新学习峰值", false);
-        clearPeakBtn.setTextSize(12);
-        clearPeakBtn.setOnClickListener(v -> runLiveAction("正在清空本次功率峰值…", actions::clearPeak, false));
-        bleRow2.addView(resetLiveBtn, new LinearLayout.LayoutParams(0, dp(40), 1));
-        bleRow2.addView(AppUi.space(context, 8), new LinearLayout.LayoutParams(dp(8), 1));
-        bleRow2.addView(clearPeakBtn, new LinearLayout.LayoutParams(0, dp(40), 1));
-        bleCard.addView(bleRow2);
-        wrap.addView(bleCard);
-
         // Firmware generation & flash card
         LinearLayout fwCard = AppUi.card(context);
         fwCard.setPadding(dp(14), dp(14), dp(14), dp(14));
-        TextView fwTitle = AppUi.text(context, "本地生成 F2z 110 定制灯效固件", 14, AppUi.TEXT);
+        TextView fwTitle = AppUi.text(context, "本地生成 F2Z 110/90 定制灯效固件", 14, AppUi.TEXT);
         fwTitle.setTypeface(null, Typeface.BOLD);
         fwCard.addView(fwTitle);
 
@@ -488,29 +441,12 @@ final class F2zLightingStudioDialog extends Dialog {
         spdRow.addView(speed25ToggleBtn, new LinearLayout.LayoutParams(dp(82), dp(38)));
         fwCard.addView(spdRow);
 
-        // Safe-mode (zero BLE/OTA RX hook) toggle
-        LinearLayout safeRow = row(context);
-        safeRow.setPadding(0, dp(8), 0, dp(6));
-        LinearLayout safeText = AppUi.column(context);
-        safeText.addView(AppUi.text(context, "极简安全模式（禁用蓝牙实时调灯 Hook）", 13, AppUi.TEXT));
-        safeText.addView(AppUi.text(context, "推荐开启：100% 保留原厂通信与 OTA 入口；改色需重新刷入（关闭支持免刷调色）", 10, AppUi.MUTED));
-        safeRow.addView(safeText, new LinearLayout.LayoutParams(0, -2, 1));
-        safeModeToggleBtn = AppUi.button(context, "", false);
-        safeModeToggleBtn.setOnClickListener(v -> {
-            config.safeModeNoBleHook = !config.safeModeNoBleHook;
-            refreshTriggerUi();
-            refreshSummary();
-        });
-        safeRow.addView(safeModeToggleBtn, new LinearLayout.LayoutParams(dp(82), dp(38)));
-        fwCard.addView(safeRow);
-
         summaryView = AppUi.text(context, "", 11, AppUi.MUTED);
         summaryView.setPadding(0, dp(6), 0, dp(12));
         fwCard.addView(summaryView);
 
-        flashBtn = AppUi.button(context, "生成并刷入 F2z 110 DIS（保留配置）", true);
+        flashBtn = AppUi.button(context, "生成并刷入 F2Z 110/90 DIS", true);
         flashBtn.setOnClickListener(v -> {
-            if (busy) return;
             syncZonesFromUi();
             F2zLightingConfig snapshot = config.copy();
             dismiss();
@@ -520,7 +456,6 @@ final class F2zLightingStudioDialog extends Dialog {
 
         exportBtn = AppUi.button(context, "仅导出定制 .bin 固件文件", false);
         exportBtn.setOnClickListener(v -> {
-            if (busy) return;
             syncZonesFromUi();
             actions.exportCustomFirmware(config.copy());
         });
@@ -528,69 +463,8 @@ final class F2zLightingStudioDialog extends Dialog {
         expLp.topMargin = dp(8);
         fwCard.addView(exportBtn, expLp);
 
-        LinearLayout.LayoutParams fwLp = full(-2);
-        fwLp.topMargin = dp(12);
-        wrap.addView(fwCard, fwLp);
+        wrap.addView(fwCard, full(-2));
         return wrap;
-    }
-
-    private void runLiveAction(String loadingMsg, java.util.function.Supplier<CompletableFuture<LiveState>> call,
-                               boolean applyReplyToUi) {
-        if (busy) return;
-        if (!actions.isVehicleReady()) {
-            statusView.setText("请先连接并完成 F2z 110 蓝牙认证");
-            return;
-        }
-        busy = true;
-        refreshActionButtons();
-        statusView.setText(loadingMsg);
-        call.get().whenComplete((state, error) -> handler.post(() -> {
-            busy = false;
-            refreshActionButtons();
-            if (error != null) {
-                Throwable cause = error;
-                while (cause.getCause() != null) cause = cause.getCause();
-                statusView.setText("操作失败：" + (cause.getMessage() == null ? "请确认已刷入 F2z 110 灯效固件" : cause.getMessage()));
-                return;
-            }
-            if (state != null) {
-                if (applyReplyToUi) {
-                    applyLiveStateToConfig(state);
-                }
-                if (state.f8 != null) {
-                    telemetryView.setText(state.f8.telemetrySummary()
-                            + (state.f5 != null ? String.format(Locale.US, "\nF5 Raw=%d · Peak=%d (%d%%)",
-                            state.f5.raw, state.f5.peak, state.f5.livePercent) : ""));
-                }
-            }
-            statusView.setText("已收到 F2z 110 车辆回执（即时生效，重启后恢复固件内配置）");
-        }));
-    }
-
-    private void applyLiveStateToConfig(LiveState state) {
-        if (state.f1 != null) {
-            config.park = state.f1.park.copy();
-            config.ride = state.f1.ride.copy();
-        }
-        if (state.f5 != null) {
-            config.nitro = state.f5.nitro.copy();
-            config.peakPercent = state.f5.peakPercent;
-        }
-        if (state.f8 != null) {
-            config.nitroSource = state.f8.nitroSource;
-            config.customTriggerType = state.f8.customTriggerType;
-            config.powerKwWatts = state.f8.powerKwWatts;
-            config.throttlePercent = state.f8.throttlePercent;
-            config.followHeadlightDim = state.f8.followHeadlightDim;
-            config.park.breathShift = state.f8.parkBreathShift;
-            config.ride.breathShift = state.f8.rideBreathShift;
-            config.nitro.breathShift = state.f8.nitroBreathShift;
-        }
-        parkEditor.load(config.park);
-        rideEditor.load(config.ride);
-        nitroEditor.load(config.nitro);
-        refreshTriggerUi();
-        refreshSummary();
     }
 
     private void syncZonesFromUi() {
@@ -655,11 +529,6 @@ final class F2zLightingStudioDialog extends Dialog {
             speed25ToggleBtn.setTextColor(config.unlockSpeedDisplay25 ? AppUi.INK : AppUi.MUTED);
             speed25ToggleBtn.setBackground(AppUi.shape(getContext(), config.unlockSpeedDisplay25 ? AppUi.ACCENT : AppUi.SURFACE, 0, 12));
         }
-        if (safeModeToggleBtn != null) {
-            safeModeToggleBtn.setText(config.safeModeNoBleHook ? "已开启" : "已关闭");
-            safeModeToggleBtn.setTextColor(config.safeModeNoBleHook ? AppUi.INK : AppUi.MUTED);
-            safeModeToggleBtn.setBackground(AppUi.shape(getContext(), config.safeModeNoBleHook ? AppUi.ACCENT : AppUi.SURFACE, 0, 12));
-        }
     }
 
     private void refreshSummary() {
@@ -670,14 +539,10 @@ final class F2zLightingStudioDialog extends Dialog {
     }
 
     private void refreshActionButtons() {
-        boolean ready = actions.isVehicleReady() && !busy;
-        readLiveBtn.setEnabled(ready);
-        applyLiveBtn.setEnabled(ready);
-        resetLiveBtn.setEnabled(ready);
-        clearPeakBtn.setEnabled(ready);
+        boolean ready = actions.isVehicleReady();
         flashBtn.setEnabled(ready);
         flashBtn.setAlpha(ready ? 1f : 0.45f);
-        exportBtn.setEnabled(!busy);
+        exportBtn.setEnabled(true);
     }
 
     @Override public void show() {
