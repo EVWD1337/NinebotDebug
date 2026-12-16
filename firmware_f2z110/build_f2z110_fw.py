@@ -1,9 +1,232 @@
-import os, pathlib, shutil, struct, subprocess, zlib, hashlib, sys
+import os, pathlib, shutil, struct, subprocess, tempfile, zlib, hashlib, sys
 from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB
 
 PROJ = pathlib.Path(__file__).resolve().parent.parent
 FW_DIR = PROJ / "firmware_f2z110"
 ASSETS = PROJ / "app" / "src" / "main" / "assets"
+
+FLASH_BASE = 0x00010400
+
+# All 9 supported modern Cortex-M4 Ninebot DIS models (excluding MZMIX2024 which has its own v14 suite).
+# Only F2Z_110 has been real-vehicle verified; all other 8 models are emulation-verified ONLY (untested on hardware!).
+MODEL_SPECS = [
+    {
+        "id": "F2Z_110",
+        "stock": "F2Z_DIS_v865_stock.bin",
+        "speed": "F2Z_DIS_v865_25.bin",
+        "out":   "F2Z_DIS_v865_lighting_v1.bin",
+        "magic": b"RAW F2ZVCU\x00\x00",
+        "cave_off": 0x0648A0,
+        "hook_rgb_off": 0x019FD8,
+        "rgb_orig4": "0f4b10b4",
+        "rgb_9b_lr": 0,
+        "rgb_ctx": 0x2000F5A0,
+        "rgb_led": 0x2000F5AD,
+        "stock_rgb_state": 0x200106A0,
+        "headlight_dim": 0x20000ACC,
+        "sbrk_lit_off": 0x0426EC,
+        "off_get_tick": 0x041204,
+        "off_get_data": 0x015A08,
+        "off_reg_read": 0x02D364,
+        "addr_reg_table": 0x0006704C,
+        "reg_bd_off": 0x17A,
+        "reg_read_arg2": 0,
+        "rx_stock_off": 0x02B6A0,
+        "verified_on_vehicle": True,
+    },
+    {
+        "id": "F2Z_110MAX",
+        "stock": "F2Z_110MAX_DIS_2401_stock.bin",
+        "speed": "F2Z_110MAX_DIS_2401_speed.bin",
+        "out":   "F2Z_110MAX_DIS_2401_lighting_v1.bin",
+        "magic": b"RAW D3X2FCT\x00",
+        "cave_off": 0x067194,
+        "hook_rgb_off": 0x01D9A0,
+        "rgb_orig4": "0f4b10b4",
+        "rgb_9b_lr": 0,
+        "rgb_ctx": 0x2000FCA0,
+        "rgb_led": 0x2000FCAD,
+        "stock_rgb_state": 0x20010DA0,
+        "headlight_dim": 0x20000C38,
+        "sbrk_lit_off": 0x048E50,
+        "off_get_tick": 0x047918,
+        "off_get_data": 0x01A0E4,
+        "off_reg_read": 0x032CDC,
+        "addr_reg_table": 0x0006F144,
+        "reg_bd_off": 0x17A,
+        "reg_read_arg2": 0,
+        "rx_stock_off": None,
+        "verified_on_vehicle": False,
+    },
+    {
+        "id": "CZ90",
+        "stock": "CZ90_DIS_v1323_stock.bin",
+        "speed": "CZ90_DIS_v1323_speed.bin",
+        "out":   "CZ90_DIS_v1323_lighting_v1.bin",
+        "magic": b"RAW CzMIXVCU",
+        "cave_off": 0x06AB04,
+        "hook_rgb_off": 0x01E828,
+        "rgb_orig4": "0f4b10b4",
+        "rgb_9b_lr": 0,
+        "rgb_ctx": 0x2000F940,
+        "rgb_led": 0x2000F94D,
+        "stock_rgb_state": 0x20010A40,
+        "headlight_dim": 0x20000B44,
+        "sbrk_lit_off": 0x046D28,
+        "off_get_tick": 0x045840,
+        "off_get_data": 0x01A24C,
+        "off_reg_read": 0x031998,
+        "addr_reg_table": 0x0006CA60,
+        "reg_bd_off": 0x17A,
+        "reg_read_arg2": 0,
+        "rx_stock_off": None,
+        "verified_on_vehicle": False,
+    },
+    {
+        "id": "MZMIX25",
+        "stock": "MZMIX25_stock.bin",
+        "speed": "MZMIX25_speed.bin",
+        "out":   "MZMIX25_DIS_lighting_v1.bin",
+        "magic": b"RAW MZPROVC1",
+        "cave_off": 0x064838,
+        "hook_rgb_off": 0x018F88,
+        "rgb_orig4": "70b50e4c",
+        "rgb_9b_lr": 1,
+        "rgb_ctx": 0x2000F568,
+        "rgb_led": 0x2000F56C,
+        "stock_rgb_state": 0x20013B4C,
+        "headlight_dim": 0x20013B7C,
+        "sbrk_lit_off": 0x043074,
+        "off_get_tick": 0x041B3C,
+        "off_get_data": 0x014C04,
+        "off_reg_read": 0x02D8F4,
+        "addr_reg_table": 0x00068AB0,
+        "reg_bd_off": 0x17A,
+        "reg_read_arg2": 0,
+        "rx_stock_off": None,
+        "verified_on_vehicle": False,
+    },
+    {
+        "id": "MMAX2_110P",
+        "stock": "MMAX2_110P_stock.bin",
+        "speed": "MMAX2_110P_speed.bin",
+        "out":   "MMAX2_110P_DIS_lighting_v1.bin",
+        "magic": b"RAW D2X2FCT\x00",
+        "cave_off": 0x0690C8,
+        "hook_rgb_off": 0x01E7F0,
+        "rgb_orig4": "70b50e4c",
+        "rgb_9b_lr": 1,
+        "rgb_ctx": 0x200100E0,
+        "rgb_led": 0x200100E4,
+        "stock_rgb_state": 0x2001476C,
+        "headlight_dim": 0x2001479C,
+        "sbrk_lit_off": 0x04B120,
+        "off_get_tick": 0x049BE8,
+        "off_get_data": 0x01A99C,
+        "off_reg_read": 0x034F18,
+        "addr_reg_table": 0x00071308,
+        "reg_bd_off": 0x17A,
+        "reg_read_arg2": 0,
+        "rx_stock_off": None,
+        "verified_on_vehicle": False,
+    },
+    {
+        "id": "MMAX110_MK2",
+        "stock": "MMAX110_MK2_stock.bin",
+        "speed": None,
+        "out":   "MMAX110_MK2_DIS_lighting_v1.bin",
+        "magic": b"RAW D2X2FCT\x00",
+        "cave_off": 0x069DDC,
+        "hook_rgb_off": 0x01EFC0,
+        "rgb_orig4": "70b50e4c",
+        "rgb_9b_lr": 1,
+        "rgb_ctx": 0x20011324,
+        "rgb_led": 0x20011328,
+        "stock_rgb_state": 0x20015CEC,
+        "headlight_dim": 0x20015D1C,
+        "sbrk_lit_off": 0x04EA18,
+        "off_get_tick": 0x04D4E0,
+        "off_get_data": 0x01AF9C,
+        "off_reg_read": 0x035B1C,
+        "addr_reg_table": 0x00071FF4,
+        "reg_bd_off": 0x17A,
+        "reg_read_arg2": 0,
+        "rx_stock_off": None,
+        "verified_on_vehicle": False,
+    },
+    {
+        "id": "MZ3_30",
+        "stock": "MZ3_30_original.bin",
+        "speed": "MZ3_30_speed.bin",
+        "out":   "MZ3_30_DIS_lighting_v1.bin",
+        "magic": b"RAW 95PROVC1",
+        "cave_off": 0x065D34,
+        "hook_rgb_off": 0x017AF4,
+        "rgb_orig4": "70b50e4c",
+        "rgb_9b_lr": 1,
+        "rgb_ctx": 0x2000F4A0,
+        "rgb_led": 0x2000F4A4,
+        "stock_rgb_state": 0x20013ADC,
+        "headlight_dim": 0x20013B0C,
+        "sbrk_lit_off": 0x042AF4,
+        "off_get_tick": 0x0415BC,
+        "off_get_data": 0x0132C4,
+        "off_reg_read": 0x02D300,
+        "addr_reg_table": 0x000695F4,
+        "reg_bd_off": 0x17A,
+        "reg_read_arg2": 0,
+        "rx_stock_off": None,
+        "verified_on_vehicle": False,
+    },
+    {
+        "id": "FZ330",
+        "stock": "FZ330_DIS_61358_stock.bin",
+        "speed": "FZ330_DIS_61358_speed_v4.bin",
+        "out":   "FZ330_DIS_61358_lighting_v1.bin",
+        "magic": b"RAW 24X03\x00\x00\x00",
+        "cave_off": 0x0628F4,
+        "hook_rgb_off": 0x015260,
+        "rgb_orig4": "70b50e4c",
+        "rgb_9b_lr": 1,
+        "rgb_ctx": 0x20011678,
+        "rgb_led": 0x2001167C,
+        "stock_rgb_state": 0x20016D34,
+        "headlight_dim": 0x20016D64,
+        "sbrk_lit_off": 0x03C270,
+        "off_get_tick": 0x03AD88,
+        "off_get_data": 0x00FE14,
+        "off_reg_read": 0x027D70,
+        "addr_reg_table": 0x20003704,
+        "reg_bd_off": 0x17C,
+        "reg_read_arg2": 2,
+        "rx_stock_off": None,
+        "verified_on_vehicle": False,
+    },
+    {
+        "id": "FZ3_110",
+        "stock": "FZ3_110_DIS_v14_1_11_stock.bin",
+        "speed": "FZ3_110_DIS_v14_1_11_speed.bin",
+        "out":   "FZ3_110_DIS_v14_1_11_lighting_v1.bin",
+        "magic": b"RAW 24X03\x00\x00\x00",
+        "cave_off": 0x064860,
+        "hook_rgb_off": 0x0158D4,
+        "rgb_orig4": "70b50e4c",
+        "rgb_9b_lr": 1,
+        "rgb_ctx": 0x200118E8,
+        "rgb_led": 0x200118EC,
+        "stock_rgb_state": 0x2001723C,
+        "headlight_dim": 0x2001726C,
+        "sbrk_lit_off": 0x03D5B0,
+        "off_get_tick": 0x03C0C8,
+        "off_get_data": 0x010474,
+        "off_reg_read": 0x0290B4,
+        "addr_reg_table": 0x20003884,
+        "reg_bd_off": 0x17C,
+        "reg_read_arg2": 2,
+        "rx_stock_off": None,
+        "verified_on_vehicle": False,
+    },
+]
 
 def find_zig() -> pathlib.Path:
     env_zig = os.environ.get("ZIG")
@@ -16,15 +239,6 @@ def find_zig() -> pathlib.Path:
     if local_fallback.is_file():
         return local_fallback
     raise FileNotFoundError("zig compiler not found; install Zig 0.13+ or set ZIG=/path/to/zig")
-
-FLASH_BASE = 0x00010400
-CAVE_OFF   = 0x0648A0
-CAVE_VA    = FLASH_BASE + CAVE_OFF   # 0x00074CA0
-
-HOOK_RGB_OFF = 0x019FD8
-RX_STOCK_OFF = 0x02B6A0  # Kept 100% stock (30 b5 cb b0), ZERO BLE RX hook!
-SBRK_LIT_OFF = 0x0426EC
-SPEED_CAP_OFF = 0x271A4  # VA 0x000375A4: bgt #0x37676 (67 dc) -> nop (00 bf), exact match to F2Z_DIS_v865_25.bin
 
 # ---------------- Ninebot TEA (exact match to NinebotTea.java) ----------------
 DEFAULT_KEY = bytes([
@@ -84,7 +298,6 @@ def tea_decrypt(data: bytes) -> bytes:
     return bytes(out[:-4])
 
 def tea_encrypt(plain: bytes) -> bytes:
-    # Plain + 4-byte checksum must be multiple of 8
     assert (len(plain) + 4) % 8 == 0, f"Plain len {len(plain)} + 4 not multiple of 8"
     buf = plain + struct.pack("<I", tea_checksum(plain))
     out = bytearray(len(buf))
@@ -110,7 +323,6 @@ def tea_encrypt(plain: bytes) -> bytes:
     return bytes(out)
 
 def encode_thumb_bw(src_va: int, dst_va: int) -> bytes:
-    # Thumb-2 unconditional B.W T4 encoding
     diff = dst_va - (src_va + 4)
     assert diff % 2 == 0 and -16777216 <= diff <= 16777214, f"B.W out of range: {diff}"
     S = 1 if diff < 0 else 0
@@ -131,20 +343,17 @@ def parse_elf32(elf_bytes: bytes):
     e_shentsize, e_shnum, e_shstrndx = struct.unpack_from("<3H", elf_bytes, 46)
     shdrs = []
     for i in range(e_shnum):
-        o = e_shoff + i * e_shentsize
-        shdrs.append(struct.unpack_from("<10I", elf_bytes, o))
+        shdrs.append(struct.unpack_from("<10I", elf_bytes, e_shoff + i * e_shentsize))
     shstr_off = shdrs[e_shstrndx][4]
     def get_str(base_off, idx):
         end = elf_bytes.index(b"\x00", base_off + idx)
         return elf_bytes[base_off + idx:end].decode("ascii", errors="replace")
-
-    sections = {}
-    symbols = {}
+    sections, symbols = {}, {}
     for sh in shdrs:
         name = get_str(shstr_off, sh[0])
         sh_type, sh_flags, sh_addr, sh_offset, sh_size, sh_link = sh[1], sh[2], sh[3], sh[4], sh[5], sh[6]
         sections[name] = (sh_type, sh_flags, sh_addr, sh_offset, sh_size)
-        if sh_type == 2:  # SHT_SYMTAB
+        if sh_type == 2:
             str_off = shdrs[sh_link][4]
             for so in range(sh_offset, sh_offset + sh_size, 16):
                 st_name, st_value, st_size, st_info, st_other, st_shndx = struct.unpack_from("<3I2BH", elf_bytes, so)
@@ -153,12 +362,43 @@ def parse_elf32(elf_bytes: bytes):
                     symbols[sname] = (st_value, st_size, st_shndx)
     return sections, symbols
 
-def main():
-    zig_bin = find_zig()
-    c_src = FW_DIR / "f2z110_lighting.c"
-    ld_scr = FW_DIR / "linker.ld"
-    elf_out = FW_DIR / "f2z110_lighting.elf"
-    bin_out = FW_DIR / "f2z110_lighting.bin"
+def build_model(zig_bin: pathlib.Path, spec: dict, tmp_dir: pathlib.Path) -> dict:
+    cave_off = spec["cave_off"]
+    cave_va  = FLASH_BASE + cave_off
+    resume_thumb = (FLASH_BASE + spec["hook_rgb_off"] + 4) | 1
+
+    ld_text = f"""ENTRY(hook_rgb_flush_trampoline)
+MEMORY {{
+    CAVE_CFG (rx) : ORIGIN = 0x{cave_va:08X}, LENGTH = 0x50
+    CAVE_TXT (rx) : ORIGIN = 0x{cave_va + 0x50:08X}, LENGTH = 0x1FB0
+}}
+SECTIONS {{
+    .f2z_config 0x{cave_va:08X} : {{ KEEP(*(.f2z_config)) }} > CAVE_CFG
+    .text 0x{cave_va + 0x50:08X} : {{ *(.text.hook_rgb_flush_trampoline) *(.text*) *(.rodata*) }} > CAVE_TXT
+    /DISCARD/ : {{ *(.ARM.exidx*) *(.ARM.extab*) *(.comment) *(.note*) *(.bss*) *(.data*) }}
+}}
+"""
+    ld_path = tmp_dir / f"{spec['id']}.ld"
+    elf_path = tmp_dir / f"{spec['id']}.elf"
+    ld_path.write_text(ld_text, encoding="ascii")
+
+    defines = [
+        f"-DFLASH_BASE=0x{FLASH_BASE:08X}",
+        f"-DCAVE_OFF=0x{cave_off:06X}",
+        f"-DHOOK_RGB_OFF=0x{spec['hook_rgb_off']:06X}",
+        f"-DRGB_VARIANT_9B_LR={spec['rgb_9b_lr']}",
+        f"-DADDR_RGB_CTX=0x{spec['rgb_ctx']:08X}",
+        f"-DADDR_RGB_LED=0x{spec['rgb_led']:08X}",
+        f"-DADDR_STOCK_RGB_STATE=0x{spec['stock_rgb_state']:08X}",
+        f"-DADDR_HEADLIGHT_DIM=0x{spec['headlight_dim']:08X}",
+        f"-DADDR_REG_TABLE=0x{spec['addr_reg_table']:08X}",
+        f"-DREG_BD_EXPECTED_OFF=0x{spec['reg_bd_off']:X}",
+        f"-DREG_READ_ARG2={spec['reg_read_arg2']}",
+        f"-DOFF_GET_TICK=0x{spec['off_get_tick']:06X}",
+        f"-DOFF_GET_DATA=0x{spec['off_get_data']:06X}",
+        f"-DOFF_REG_READ=0x{spec['off_reg_read']:06X}",
+        f"-DVA_RGB_HOOK_RESUME_THUMB=0x{resume_thumb:08X}",
+    ]
 
     cmd = [
         str(zig_bin), "cc",
@@ -170,109 +410,122 @@ def main():
         "-fno-unwind-tables", "-fno-asynchronous-unwind-tables",
         "-ffunction-sections", "-fdata-sections",
         "-nostdlib",
-        f"-T{ld_scr}",
+        *defines,
+        f"-T{ld_path}",
         "-Wl,--gc-sections,-e,hook_rgb_flush_trampoline",
-        "-o", str(elf_out),
-        str(c_src),
+        "-o", str(elf_path),
+        str(FW_DIR / "f2z110_lighting.c"),
     ]
-    print("Compiling:", " ".join(cmd))
     subprocess.run(cmd, check=True)
 
-    elf_bytes = elf_out.read_bytes()
+    elf_bytes = elf_path.read_bytes()
     sections, symbols = parse_elf32(elf_bytes)
-    print("ELF sections:")
     for name, (st, sf, addr, off, sz) in sections.items():
-        if sz > 0 and (sf & 2):  # SHF_ALLOC
-            print(f"  {name:<16s} addr=0x{addr:08x} off=0x{off:x} size=0x{sz:x} ({sz}B)")
-            assert name in (".f2z_config", ".text"), f"Unexpected alloc section {name}!"
+        if sz > 0 and (sf & 2):
+            assert name in (".f2z_config", ".text"), f"{spec['id']}: unexpected alloc section {name}"
 
-    # Build flat cave binary starting at CAVE_VA
     cfg_sec = sections[".f2z_config"]
     txt_sec = sections[".text"]
-    assert cfg_sec[2] == CAVE_VA, f".f2z_config at {cfg_sec[2]:#x} != {CAVE_VA:#x}"
-    assert cfg_sec[4] == 0x50, f".f2z_config size {cfg_sec[4]} != 0x50"
-    assert txt_sec[2] == CAVE_VA + 0x50, f".text at {txt_sec[2]:#x} != {CAVE_VA+0x50:#x}"
+    assert cfg_sec[2] == cave_va and cfg_sec[4] == 0x50
+    assert txt_sec[2] == cave_va + 0x50
 
     cave = bytearray(0x50 + txt_sec[4])
     cave[0:0x50] = elf_bytes[cfg_sec[3]:cfg_sec[3] + 0x50]
     cave[0x50:0x50 + txt_sec[4]] = elf_bytes[txt_sec[3]:txt_sec[3] + txt_sec[4]]
-    # Pad cave to 4-byte multiple
     while len(cave) % 4 != 0:
         cave.append(0)
-    bin_out.write_bytes(cave)
 
     va_rgb = symbols["hook_rgb_flush_trampoline"][0] & ~1
-    va_cfg = symbols["f2z_cfg"][0]
-    print(f"Symbols: f2z_cfg=0x{va_cfg:08x}, hook_rgb=0x{va_rgb:08x}, cave_len={len(cave)}B (zero BLE RX hook)")
-    assert va_cfg == CAVE_VA
+    assert symbols["f2z_cfg"][0] == cave_va
 
-    # Load clean stock F2Z 110/90 DIS v865
-    stock_enc = (ASSETS / "F2Z_DIS_v865_stock.bin").read_bytes()
-    stock_dec = tea_decrypt(stock_enc)
-    assert stock_dec[:12] == b"RAW F2ZVCU\x00\x00"
+    # Load clean stock binary
+    stock_dec = tea_decrypt((ASSETS / spec["stock"]).read_bytes())
+    assert stock_dec[:12] == spec["magic"], f"{spec['id']} magic mismatch: {stock_dec[:12]!r}"
     stock_plen = struct.unpack_from("<I", stock_dec, 0x0C)[0]
-    assert stock_plen == CAVE_OFF, f"Unexpected stock plen {stock_plen:#x}"
+    assert stock_plen == cave_off, f"{spec['id']} plen mismatch: {stock_plen:#x} != {cave_off:#x}"
 
     hdr = bytearray(stock_dec[:0x400])
     payload = bytearray(stock_dec[0x400:0x400 + stock_plen])
 
-    # Verify original bytes before patching!
-    assert struct.unpack_from("<I", payload, SBRK_LIT_OFF)[0] == 0x2002FC00
-    assert payload[HOOK_RGB_OFF:HOOK_RGB_OFF + 4] == bytes.fromhex("0f4b10b4")
-    assert payload[RX_STOCK_OFF:RX_STOCK_OFF + 4] == bytes.fromhex("30b5cbb0")
-    assert payload[SPEED_CAP_OFF:SPEED_CAP_OFF + 2] == bytes.fromhex("67dc")
+    # Verify original bytes before patching
+    assert struct.unpack_from("<I", payload, spec["sbrk_lit_off"])[0] == 0x2002FC00
+    assert payload[spec["hook_rgb_off"]:spec["hook_rgb_off"] + 4] == bytes.fromhex(spec["rgb_orig4"])
+    if spec["rx_stock_off"] is not None:
+        assert payload[spec["rx_stock_off"]:spec["rx_stock_off"] + 4] == bytes.fromhex("30b5cbb0")
 
-    # 1. Shrink _sbrk heap top: 0x2002FC00 -> 0x2002FB00 (reserving 256B at 0x2002FB00..0x2002FBFF)
-    struct.pack_into("<I", payload, SBRK_LIT_OFF, 0x2002FB00)
+    # Extract exact speed-display-25 byte patches directly from repo *_speed*.bin!
+    speed_patches = []
+    if spec["speed"]:
+        spd_dec = tea_decrypt((ASSETS / spec["speed"]).read_bytes())
+        spd_pay = spd_dec[0x400:0x400 + stock_plen]
+        for i in range(stock_plen):
+            if payload[i] != spd_pay[i]:
+                speed_patches.append((0x400 + i, payload[i], spd_pay[i]))
+        assert 1 <= len(speed_patches) <= 8, f"{spec['id']}: unexpected speed diff count {len(speed_patches)}"
+        # Apply speed-display-25 patch by default (toggleable in Android builder!)
+        for foff, old_b, new_b in speed_patches:
+            payload[foff - 0x400] = new_b
 
-    # 1b. Apply original repo 25 km/h speedometer display-cap patch (identical to F2Z_DIS_v865_25.bin)
-    payload[SPEED_CAP_OFF:SPEED_CAP_OFF + 2] = bytes.fromhex("00bf")
+    # 1. Shrink _sbrk heap top: 0x2002FC00 -> 0x2002FB00
+    struct.pack_into("<I", payload, spec["sbrk_lit_off"], 0x2002FB00)
 
-    # 2. Patch ONLY Hook 1 (RGB flush); BLE RX at 0x02B6A0 remains 100% stock!
-    bw_rgb = encode_thumb_bw(FLASH_BASE + HOOK_RGB_OFF, va_rgb)
-    payload[HOOK_RGB_OFF:HOOK_RGB_OFF + 4] = bw_rgb
+    # 2. Patch ONLY Hook 1 (RGB flush); ZERO BLE RX Hook!
+    bw_rgb = encode_thumb_bw(FLASH_BASE + spec["hook_rgb_off"], va_rgb)
+    payload[spec["hook_rgb_off"]:spec["hook_rgb_off"] + 4] = bw_rgb
 
-    # Verify B.W & NOP disassembly with Capstone!
     md = Cs(CS_ARCH_ARM, CS_MODE_THUMB)
-    spd_ins = list(md.disasm(payload[SPEED_CAP_OFF:SPEED_CAP_OFF + 2], FLASH_BASE + SPEED_CAP_OFF))
-    assert len(spd_ins) == 1 and spd_ins[0].mnemonic == "nop"
-    print(f"  Speed25   @0x{SPEED_CAP_OFF:05x}: {spd_ins[0].mnemonic} (display cap >25.099 km/h unlocked)")
-    rgb_ins = list(md.disasm(bw_rgb, FLASH_BASE + HOOK_RGB_OFF))
+    rgb_ins = list(md.disasm(bw_rgb, FLASH_BASE + spec["hook_rgb_off"]))
     assert len(rgb_ins) == 1 and rgb_ins[0].mnemonic == "b.w"
-    print(f"  Hook1 RGB @0x{HOOK_RGB_OFF:05x}: {rgb_ins[0].mnemonic} {rgb_ins[0].op_str} (expected 0x{va_rgb:08x})")
     assert int(rgb_ins[0].op_str.lstrip("#"), 16) == va_rgb
-    assert payload[RX_STOCK_OFF:RX_STOCK_OFF + 4] == bytes.fromhex("30b5cbb0")
-    print(f"  BLE RX    @0x{RX_STOCK_OFF:05x}: UNTOUCHED STOCK (30 b5 cb b0)")
 
     # 3. Append cave & update header length + CRC-32
     payload.extend(cave)
     new_plen = len(payload)
+    assert FLASH_BASE + new_plen <= 0x00080000, f"{spec['id']} exceeds 512KB flash!"
     new_crc = zlib.crc32(payload) & 0xFFFFFFFF
     struct.pack_into("<I", hdr, 0x0C, new_plen)
     struct.pack_into("<I", hdr, 0x10, new_crc)
 
     plain = bytes(hdr) + bytes(payload)
-    # Pad with 4 zero bytes if needed so (len(plain) + 4) % 8 == 0
     if (len(plain) + 4) % 8 != 0:
         plain += b"\x00" * (8 - ((len(plain) + 4) % 8))
     assert (len(plain) + 4) % 8 == 0
 
     enc = tea_encrypt(plain)
-    # Round-trip verify!
     dec_check = tea_decrypt(enc)
     assert dec_check == plain
     assert (zlib.crc32(dec_check[0x400:0x400 + new_plen]) & 0xFFFFFFFF) == new_crc
 
-    out_asset = ASSETS / "F2Z_DIS_v865_lighting_v1.bin"
+    out_asset = ASSETS / spec["out"]
     out_asset.write_bytes(enc)
-    (FW_DIR / "F2Z_DIS_v865_lighting_v1.dec").write_bytes(plain)
     sha256 = hashlib.sha256(enc).hexdigest().upper()
-    print(f"\nSUCCESS: Wrote {out_asset}")
-    print(f"  encrypted_size = {len(enc)} bytes")
-    print(f"  payload_len    = 0x{new_plen:x} ({new_plen} bytes, cave={len(cave)} bytes)")
-    print(f"  header_crc32   = 0x{new_crc:08x}")
-    print(f"  config_file_off= 0x{0x400 + CAVE_OFF:x} (magic='F2ZL')")
-    print(f"  sha256         = {sha256}")
+    print(f"[OK] {spec['id']:12s} -> {spec['out']:38s} | enc={len(enc):6d}B cave={len(cave):4d}B cfg=0x{0x400+cave_off:05x} spd={len(speed_patches)}B sha256={sha256}")
+    return {
+        "id": spec["id"],
+        "out": spec["out"],
+        "magic": spec["magic"],
+        "enc_size": len(enc),
+        "cfg_file_off": 0x400 + cave_off,
+        "sbrk_file_off": 0x400 + spec["sbrk_lit_off"],
+        "sha256": sha256,
+        "speed_patches": speed_patches,
+        "verified": spec["verified_on_vehicle"],
+    }
+
+def main():
+    zig_bin = find_zig()
+    filter_ids = set(sys.argv[1:])
+    results = []
+    with tempfile.TemporaryDirectory() as td:
+        tmp_dir = pathlib.Path(td)
+        for spec in MODEL_SPECS:
+            if filter_ids and spec["id"] not in filter_ids:
+                continue
+            results.append(build_model(zig_bin, spec, tmp_dir))
+    print("\n=== JAVA SPEC SUMMARY ===")
+    for r in results:
+        sp = ", ".join(f"new int[]{{0x{o:X}, 0x{a:02X}, 0x{b:02X}}}" for o, a, b in r["speed_patches"])
+        print(f"  {r['id']:12s}: asset=\"{r['out']}\", size={r['enc_size']}, cfgOff=0x{r['cfg_file_off']:X}, sbrkOff=0x{r['sbrk_file_off']:X}, sha=\"{r['sha256']}\", spd=[{sp}]")
 
 if __name__ == "__main__":
     main()

@@ -160,6 +160,10 @@ final class F2zLightingConfig {
     }
 
     String summaryText() {
+        return summaryText(F2zLightingFirmwareBuilder.SPEC_F2Z_110);
+    }
+
+    String summaryText(F2zLightingFirmwareBuilder.ModelSpec spec) {
         sanitize();
         String trigDesc;
         if (nitroSource == SOURCE_OFF || nitroSource == SOURCE_STOCK_ORIG_PRIORITY
@@ -175,19 +179,30 @@ final class F2zLightingConfig {
         }
         String minSpd = minSpeedMkmh == 0
                 ? "不限速" : String.format(Locale.US, "≥%.1f km/h", minSpeedMkmh / 1000.0);
-        return String.format(
+        String spdDesc = !spec.hasSpeedPatch()
+                ? "沿用原厂（本机型无单独解 25 显补丁）"
+                : (unlockSpeedDisplay25 ? "已解除 25 km/h 表显上限（不改电机限速）" : "保留原厂 25 km/h 表显上限");
+        String warnLine = spec.verifiedOnVehicle
+                ? ""
+                : "⚠ 【未经实车测试 · 请慎用】仅通过离线仿真，请确认车型一致！\n";
+        return warnLine + String.format(
                 Locale.US,
-                "P档：%s #%06X  |  行车：%s #%06X\n氮气：%s (%dHz)  |  %s\n起速：%s · 确认 %dms / 退出 %dms · 夜间降亮：%s\n速度显示：%s\n通信安全：零蓝牙 Hook（100%% 原厂通信/OTA）",
+                "车型：%s (%s)  |  P档：%s #%06X  |  行车：%s #%06X\n氮气：%s (%dHz)  |  %s\n起速：%s · 确认 %dms / 退出 %dms · 夜间降亮：%s\n速度显示：%s\n通信安全：零蓝牙 Hook（100%% 原厂通信/OTA）",
+                spec.displayName, spec.containerLabel,
                 MODE_LABELS[park.mode], park.primaryRgb & 0xFFFFFF,
                 RIDE_MODE_LABELS[ride.mode], ride.primaryRgb & 0xFFFFFF,
                 MODE_LABELS[nitro.mode], nitro.freqHz, trigDesc,
                 minSpd, confirmDelayMs, exitDelayMs,
                 followHeadlightDim ? "跟随大灯50%" : "始终100%",
-                unlockSpeedDisplay25 ? "已解除 25 km/h 表显上限（v865_25 补丁）" : "保留原厂 25 km/h 表显上限"
+                spdDesc
         );
     }
 
     String suggestedFileName() {
+        return suggestedFileName(F2zLightingFirmwareBuilder.SPEC_F2Z_110);
+    }
+
+    String suggestedFileName(F2zLightingFirmwareBuilder.ModelSpec spec) {
         sanitize();
         String srcShort = new String[]{"关闭氮气", "原厂换色", "原厂加自定义", "仅自定义", "原厂优先"}[nitroSource];
         String trigPart = (nitroSource == SOURCE_CUSTOM_ONLY || nitroSource == SOURCE_STOCK_PLUS_CUSTOM)
@@ -197,8 +212,9 @@ final class F2zLightingConfig {
                 ? ("_峰值" + peakPercent + "pct")
                 : ("_油门" + throttlePercent + "pct"))
                 : "";
-        String spdPart = unlockSpeedDisplay25 ? "_解25显" : "";
-        return "F2Z110_90_DIS355" + spdPart + "_" + srcShort + trigPart + "_" + MODE_LABELS[nitro.mode] + "_" + nitro.freqHz + "Hz.bin";
+        String testTag = spec.verifiedOnVehicle ? "" : "_未测试慎用";
+        String spdPart = (spec.hasSpeedPatch() && unlockSpeedDisplay25) ? "_解25显" : "";
+        return spec.shortFileTag + testTag + spdPart + "_" + srcShort + trigPart + "_" + MODE_LABELS[nitro.mode] + "_" + nitro.freqHz + "Hz.bin";
     }
 
     static int clamp(int v, int lo, int hi) {

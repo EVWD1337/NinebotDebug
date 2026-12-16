@@ -41,6 +41,7 @@ final class F2zLightingStudioDialog extends Dialog {
             {0xFF, 0x00, 0xBF}, {0xFF, 0x00, 0x8F}, {0xFF, 0x00, 0x60}, {0xFF, 0x00, 0x30}
     };
 
+    private final F2zLightingFirmwareBuilder.ModelSpec spec;
     private final F2zLightingConfig config;
     private final Actions actions;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -84,8 +85,10 @@ final class F2zLightingStudioDialog extends Dialog {
         }
     };
 
-    F2zLightingStudioDialog(Context context, F2zLightingConfig initial, Actions actions) {
+    F2zLightingStudioDialog(Context context, F2zLightingFirmwareBuilder.ModelSpec spec,
+                            F2zLightingConfig initial, Actions actions) {
         super(context);
+        this.spec = spec == null ? F2zLightingFirmwareBuilder.SPEC_F2Z_110 : spec;
         this.config = initial == null ? F2zLightingConfig.defaults() : initial.copy();
         this.actions = actions;
         requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -102,23 +105,44 @@ final class F2zLightingStudioDialog extends Dialog {
         back.setOnClickListener(v -> dismiss());
         header.addView(back, new LinearLayout.LayoutParams(dp(42), dp(48)));
         LinearLayout titleCol = AppUi.column(context);
-        TextView title = AppUi.text(context, "F2Z 110/90 全彩氛围灯", 19, AppUi.TEXT);
+        TextView title = AppUi.text(
+                context,
+                this.spec.verifiedOnVehicle
+                        ? (this.spec.displayName + " 全彩氛围灯")
+                        : (this.spec.displayName + " 全彩氛围灯（未测试·慎用）"),
+                18,
+                AppUi.TEXT
+        );
         title.setTypeface(null, Typeface.BOLD);
-        TextView subtitle = AppUi.text(context, "洁净底包 RAW F2ZVCU · 3.5.5 · F2Z 110MAX 不可用", 11, AppUi.MUTED);
+        TextView subtitle = AppUi.text(
+                context,
+                this.spec.containerLabel + " · " + this.spec.versionLabel
+                        + (this.spec.verifiedOnVehicle ? " · 实车已验证" : " · ⚠ 未经实车测试 · 请慎用"),
+                11,
+                this.spec.verifiedOnVehicle ? AppUi.MUTED : 0xFFFF6B6B
+        );
         titleCol.addView(title);
         titleCol.addView(subtitle);
         header.addView(titleCol, new LinearLayout.LayoutParams(0, -2, 1));
         root.addView(header);
 
-        // Compatibility notice banner
+        // Compatibility & Untested Risk Warning Banner
         TextView compatNotice = AppUi.text(
                 context,
-                "注意：仅适用于 F2Z 110/90（DIS 3.5.5 / RAW F2ZVCU）。因固件版本不一致，F2Z 110MAX 不能使用！本方案不读取蓝牙实时数据，改色请直接生成并刷入 DIS。",
+                this.spec.verifiedOnVehicle
+                        ? "✅ F2Z 110/90（DIS 3.5.5 · RAW F2ZVCU）已实车验证可用。注意：因固件版本不一致，F2Z 110MAX 不能使用本底包（请改选 F2z 110 Max 方案）。不读取蓝牙实时数据，改色请直接生成并刷入 DIS。"
+                        : ("⚠ 严重警告：【" + this.spec.displayName + "】氛围灯固件包未经实车测试，请慎用！\n仅通过离线 ARM Cortex-M4 仿真与单元测试，尚未在实车硬件上验证。刷写前请确认车型、硬件版本一致且仪表带 RGB 灯条，异常请立即使用「恢复原厂固件」回滚至 " + this.spec.stockAsset + "。"),
                 11,
-                AppUi.ACCENT
+                this.spec.verifiedOnVehicle ? AppUi.ACCENT : 0xFFFF7A7A
         );
-        compatNotice.setPadding(dp(12), dp(8), dp(12), dp(8));
-        compatNotice.setBackground(AppUi.shape(context, AppUi.SURFACE, AppUi.BORDER, 12));
+        compatNotice.setTypeface(null, this.spec.verifiedOnVehicle ? Typeface.NORMAL : Typeface.BOLD);
+        compatNotice.setPadding(dp(12), dp(9), dp(12), dp(9));
+        compatNotice.setBackground(AppUi.shape(
+                context,
+                this.spec.verifiedOnVehicle ? AppUi.SURFACE : 0xFF2B1417,
+                this.spec.verifiedOnVehicle ? AppUi.BORDER : 0xFFFF5252,
+                12
+        ));
         LinearLayout.LayoutParams compatLp = full(-2);
         compatLp.topMargin = dp(6);
         root.addView(compatNotice, compatLp);
@@ -192,7 +216,14 @@ final class F2zLightingStudioDialog extends Dialog {
         scroll.addView(body);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        statusView = AppUi.text(context, "纯静态灯效架构：0 字节改动原厂蓝牙/OTA 通信，24-bit 全彩已实车验证", 11, AppUi.MUTED);
+        statusView = AppUi.text(
+                context,
+                this.spec.verifiedOnVehicle
+                        ? "纯静态灯效架构：0 字节改动原厂蓝牙/OTA 通信，24-bit 全彩已实车验证"
+                        : "⚠ 氛围灯测试版：当前机型固件包未经实车测试，请慎用（0 字节改动蓝牙/OTA）",
+                11,
+                this.spec.verifiedOnVehicle ? AppUi.MUTED : 0xFFFF7A7A
+        );
         statusView.setGravity(Gravity.CENTER);
         statusView.setPadding(0, dp(6), 0, dp(6));
         root.addView(statusView);
@@ -421,31 +452,46 @@ final class F2zLightingStudioDialog extends Dialog {
         // Firmware generation & flash card
         LinearLayout fwCard = AppUi.card(context);
         fwCard.setPadding(dp(14), dp(14), dp(14), dp(14));
-        TextView fwTitle = AppUi.text(context, "本地生成 F2Z 110/90 定制灯效固件", 14, AppUi.TEXT);
+        TextView fwTitle = AppUi.text(
+                context,
+                spec.verifiedOnVehicle
+                        ? ("本地生成 " + spec.displayName + " 定制灯效固件")
+                        : ("本地生成 " + spec.displayName + " 灯效固件（⚠ 未经测试 · 慎用）"),
+                14,
+                spec.verifiedOnVehicle ? AppUi.TEXT : 0xFFFF7A7A
+        );
         fwTitle.setTypeface(null, Typeface.BOLD);
         fwCard.addView(fwTitle);
 
-        // Speedometer 25 km/h display-cap unlock toggle (F2Z_DIS_v865_25 patch)
-        LinearLayout spdRow = row(context);
-        spdRow.setPadding(0, dp(10), 0, dp(6));
-        LinearLayout spdText = AppUi.column(context);
-        spdText.addView(AppUi.text(context, "同时解除 25 km/h 速度显示上限", 13, AppUi.TEXT));
-        spdText.addView(AppUi.text(context, "合入原库 F2Z_DIS_v865_25 补丁（仅解除表显封顶，不改电机限速）", 10, AppUi.MUTED));
-        spdRow.addView(spdText, new LinearLayout.LayoutParams(0, -2, 1));
-        speed25ToggleBtn = AppUi.button(context, "", false);
-        speed25ToggleBtn.setOnClickListener(v -> {
-            config.unlockSpeedDisplay25 = !config.unlockSpeedDisplay25;
-            refreshTriggerUi();
-            refreshSummary();
-        });
-        spdRow.addView(speed25ToggleBtn, new LinearLayout.LayoutParams(dp(82), dp(38)));
-        fwCard.addView(spdRow);
+        // Speedometer 25 km/h display-cap unlock toggle (only for models with a verified repo speed patch)
+        if (spec.hasSpeedPatch()) {
+            LinearLayout spdRow = row(context);
+            spdRow.setPadding(0, dp(10), 0, dp(6));
+            LinearLayout spdText = AppUi.column(context);
+            spdText.addView(AppUi.text(context, "同时解除 25 km/h 速度显示上限", 13, AppUi.TEXT));
+            spdText.addView(AppUi.text(context, "合入本库同车型原版表显补丁（仅解除表显封顶，不改电机限速）", 10, AppUi.MUTED));
+            spdRow.addView(spdText, new LinearLayout.LayoutParams(0, -2, 1));
+            speed25ToggleBtn = AppUi.button(context, "", false);
+            speed25ToggleBtn.setOnClickListener(v -> {
+                config.unlockSpeedDisplay25 = !config.unlockSpeedDisplay25;
+                refreshTriggerUi();
+                refreshSummary();
+            });
+            spdRow.addView(speed25ToggleBtn, new LinearLayout.LayoutParams(dp(82), dp(38)));
+            fwCard.addView(spdRow);
+        }
 
         summaryView = AppUi.text(context, "", 11, AppUi.MUTED);
         summaryView.setPadding(0, dp(6), 0, dp(12));
         fwCard.addView(summaryView);
 
-        flashBtn = AppUi.button(context, "生成并刷入 F2Z 110/90 DIS", true);
+        flashBtn = AppUi.button(
+                context,
+                spec.verifiedOnVehicle
+                        ? ("生成并刷入 " + spec.displayName + " DIS")
+                        : ("生成并刷入 " + spec.displayName + " DIS（⚠ 未测试·慎用）"),
+                true
+        );
         flashBtn.setOnClickListener(v -> {
             syncZonesFromUi();
             F2zLightingConfig snapshot = config.copy();
@@ -534,7 +580,7 @@ final class F2zLightingStudioDialog extends Dialog {
     private void refreshSummary() {
         if (summaryView != null) {
             syncZonesFromUi();
-            summaryView.setText(config.summaryText());
+            summaryView.setText(config.summaryText(spec));
         }
     }
 

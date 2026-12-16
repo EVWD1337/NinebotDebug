@@ -12,33 +12,69 @@
  */
 #include <stdint.h>
 
-/* ---------------- Verified F2Z 110/90 DIS v865 (base 0x00010400) symbols ---------------- */
-#define FLASH_BASE               0x00010400u
-
-/* Resume target after our single 4-byte RGB flush B.W hook */
-#define VA_RGB_HOOK_RESUME       (FLASH_BASE + 0x019FDCu)
-
-/* F2Z 110/90 stock RAM addresses */
-#define ADDR_RGB_CTX             0x2000F5A0u
-#define ADDR_RGB_BUF             0x2000F5A4u  /* 12-byte WS2811/WS2812 buffer; RGB at +9/+10/+11 */
-#define ADDR_RGB_LED             0x2000F5ADu  /* R=+0, G=+1, B=+2 */
-#define ADDR_STOCK_RGB_STATE     0x200106A0u  /* u32[0]=color_id (0..13), u8[6]=stock_mode */
-#define ADDR_HEADLIGHT_DIM       0x20000ACCu  /* u8: 100 (day) or 50 (headlight on) */
-#define ADDR_REG_TABLE           0x0006704Cu  /* struct { u32 off; u32 len; }[reg] */
+/* ---------------- Per-model verified symbols (defaults = F2Z 110/90 DIS v865) ---------------- */
+#ifndef FLASH_BASE
+#define FLASH_BASE               0x00010400
+#endif
+#ifndef CAVE_OFF
+#define CAVE_OFF                 0x0648A0
+#endif
+#ifndef HOOK_RGB_OFF
+#define HOOK_RGB_OFF             0x019FD8
+#endif
+#ifndef RGB_VARIANT_9B_LR
+#define RGB_VARIANT_9B_LR        0            /* 0 = 12B single RGB (+9..11), 1 = 9B dual L+R RGB (+0..5) */
+#endif
+#ifndef ADDR_RGB_CTX
+#define ADDR_RGB_CTX             0x2000F5A0
+#endif
+#ifndef ADDR_RGB_LED
+#define ADDR_RGB_LED             0x2000F5AD   /* 12B: CTX+13 (R,G,B); 9B_LR: CTX+4 (L_RGB, R_RGB) */
+#endif
+#ifndef ADDR_STOCK_RGB_STATE
+#define ADDR_STOCK_RGB_STATE     0x200106A0   /* u32[0]=color_id (0..13), u8[6]=stock_mode */
+#endif
+#ifndef ADDR_HEADLIGHT_DIM
+#define ADDR_HEADLIGHT_DIM       0x20000ACC   /* u8: 100 (day) or 50 (headlight on) */
+#endif
+#ifndef ADDR_REG_TABLE
+#define ADDR_REG_TABLE           0x0006704C   /* struct { u32 off; u32 len; }[reg] */
+#endif
+#ifndef REG_BD_EXPECTED_OFF
+#define REG_BD_EXPECTED_OFF      0x17A
+#endif
+#ifndef REG_READ_ARG2
+#define REG_READ_ARG2            0            /* 0 on standard SDK, 2 (byte len) on 24X03 (FZ330/Fz3 110) */
+#endif
+#ifndef OFF_GET_TICK
+#define OFF_GET_TICK             0x041204
+#endif
+#ifndef OFF_GET_DATA
+#define OFF_GET_DATA             0x015A08
+#endif
+#ifndef OFF_REG_READ
+#define OFF_REG_READ             0x02D364
+#endif
+#ifndef VA_RGB_HOOK_RESUME_THUMB
+#define VA_RGB_HOOK_RESUME_THUMB 0x0002A3DD   /* (FLASH_BASE + HOOK_RGB_OFF + 4) | 1 */
+#endif
 
 /* Reserved RAM block strictly below MSP stack (0x2002FC00) and above shrunk _sbrk (0x2002FB00) */
 #define ADDR_RT_STATE            0x2002FB00u
 #define RT_MAGIC                 0x46325A31u  /* "F2Z1" */
 #define CFG_MAGIC                0x4C5A3246u  /* "F2ZL" */
 
-/* F2Z 110/90 stock Thumb functions (bit 0 set for Thumb interworking) */
+/* Stock Thumb functions (bit 0 set for Thumb interworking) */
 typedef uint32_t (*fn_get_tick_t)(void);
 typedef int32_t  (*fn_get_data_t)(uint32_t id);
-typedef void*    (*fn_reg_read_t)(uint32_t reg, void *out, uint32_t flag);
+typedef void*    (*fn_reg_read_t)(uint32_t reg, void *out, uint32_t arg2);
 
-#define stock_get_tick   ((fn_get_tick_t)(FLASH_BASE + 0x041204u + 1u))
-#define stock_get_data   ((fn_get_data_t)(FLASH_BASE + 0x015A08u + 1u))
-#define stock_reg_read   ((fn_reg_read_t)(FLASH_BASE + 0x02D364u + 1u))
+#define stock_get_tick   ((fn_get_tick_t)((uint32_t)(FLASH_BASE) + (uint32_t)(OFF_GET_TICK) + 1u))
+#define stock_get_data   ((fn_get_data_t)((uint32_t)(FLASH_BASE) + (uint32_t)(OFF_GET_DATA) + 1u))
+#define stock_reg_read   ((fn_reg_read_t)((uint32_t)(FLASH_BASE) + (uint32_t)(OFF_REG_READ) + 1u))
+
+#define STR_HELPER(x) #x
+#define STR(x) STR_HELPER(x)
 
 /* ---------------- Fixed Flash Configuration Block (placed at payload 0x0648A0) ---------------- */
 /*
@@ -173,7 +209,7 @@ static uint32_t sanitize_word1(uint32_t w) {
 }
 
 static inline const volatile f2z_light_cfg_t *cfg_ptr(void) {
-    return (const volatile f2z_light_cfg_t *)(FLASH_BASE + 0x0648A0u);
+    return (const volatile f2z_light_cfg_t *)((uint32_t)(FLASH_BASE) + (uint32_t)(CAVE_OFF));
 }
 
 static void rt_ensure_init(void) {
@@ -227,11 +263,19 @@ static void snapshot_stock_rgb(f2z_rt_t *rt, uint32_t color_id, uint32_t mode) {
 
 static void restore_stock_rgb(f2z_rt_t *rt) {
     if (!rt->custom_written) return;
-    volatile uint8_t *led = (volatile uint8_t *)ADDR_RGB_LED;
+    volatile uint8_t *led = (volatile uint8_t *)(uint32_t)(ADDR_RGB_LED);
     uint32_t snap = rt->stock_rgb_snap;
-    led[0] = (uint8_t)(snap & 0xFFu);
-    led[1] = (uint8_t)((snap >> 8) & 0xFFu);
-    led[2] = (uint8_t)((snap >> 16) & 0xFFu);
+    uint8_t r = (uint8_t)(snap & 0xFFu);
+    uint8_t g = (uint8_t)((snap >> 8) & 0xFFu);
+    uint8_t b = (uint8_t)((snap >> 16) & 0xFFu);
+    led[0] = r;
+    led[1] = g;
+    led[2] = b;
+#if RGB_VARIANT_9B_LR
+    led[3] = r;
+    led[4] = g;
+    led[5] = b;
+#endif
     rt->custom_written = 0u;
 }
 
@@ -241,7 +285,7 @@ static void write_custom_rgb(f2z_rt_t *rt, uint32_t rgb24, uint32_t scale255) {
     uint32_t b = ( rgb24        & 0xFFu) * scale255 >> 8;
 
     if (rt->follow_headlight_dim) {
-        uint32_t dim = *(volatile uint8_t *)ADDR_HEADLIGHT_DIM;
+        uint32_t dim = *(volatile uint8_t *)(uint32_t)(ADDR_HEADLIGHT_DIM);
         if (dim > 100u) dim = 100u;
         if (dim < 100u) {
             r = (r * dim) / 100u;
@@ -250,10 +294,15 @@ static void write_custom_rgb(f2z_rt_t *rt, uint32_t rgb24, uint32_t scale255) {
         }
     }
 
-    volatile uint8_t *led = (volatile uint8_t *)ADDR_RGB_LED;
+    volatile uint8_t *led = (volatile uint8_t *)(uint32_t)(ADDR_RGB_LED);
     led[0] = (uint8_t)r;
     led[1] = (uint8_t)g;
     led[2] = (uint8_t)b;
+#if RGB_VARIANT_9B_LR
+    led[3] = (uint8_t)r;
+    led[4] = (uint8_t)g;
+    led[5] = (uint8_t)b;
+#endif
     rt->custom_written = 1u;
 }
 
@@ -308,14 +357,14 @@ static void render_zone(f2z_rt_t *rt, uint32_t word0, uint32_t word1, uint32_t t
     }
 }
 
-/* Safe F2z 110 register reader (fixes DIS2401 Bug #3: memcpy returns out_ptr != 0!) */
+/* Safe register reader (reg_read tail-calls memcpy returning out_ptr != 0) */
 static int safe_read_reg_s16(uint32_t reg, uint32_t expected_off, int16_t *out) {
-    const uint32_t *tbl = (const uint32_t *)ADDR_REG_TABLE;
+    const volatile uint32_t *tbl = (const volatile uint32_t *)(uint32_t)(ADDR_REG_TABLE);
     if (tbl[reg * 2u] != expected_off || tbl[reg * 2u + 1u] != 2u) {
         return 0;
     }
     int16_t tmp = 0;
-    void *ret = stock_reg_read(reg, &tmp, 0u);
+    void *ret = stock_reg_read(reg, &tmp, (uint32_t)(REG_READ_ARG2));
     if (ret != (void *)&tmp) {
         return 0;
     }
@@ -327,7 +376,7 @@ static void sample_power_and_throttle(f2z_rt_t *rt, uint32_t tick) {
     int16_t raw = 0;
     int16_t div = 0;
     uint32_t pflags = 8u; /* SAMPLED */
-    int raw_ok = safe_read_reg_s16(0xBDu, 0x17Au, &raw);
+    int raw_ok = safe_read_reg_s16(0xBDu, (uint32_t)(REG_BD_EXPECTED_OFF), &raw);
     int div_ok = safe_read_reg_s16(0x26u, 0x04Cu, &div);
 
     rt->last_raw_power = raw;
@@ -557,14 +606,37 @@ void f2z_rgb_hook(void) {
  */
 __attribute__((naked, used))
 void hook_rgb_flush_trampoline(void) {
+#if RGB_VARIANT_9B_LR
+    /*
+     * Variant 2 (9B dual L+R RGB):
+     *   Displaced: PUSH {r4, r5, r6, lr}; LDR r4, =ADDR_RGB_CTX
+     *   Resume:    VA_RGB_HOOK_RESUME_THUMB
+     */
     __asm__ volatile (
-        "push  {r0-r3, r12, lr}     \n"  /* 6 regs = 24 bytes (8-byte stack aligned) */
-        "bl    f2z_rgb_hook         \n"
-        "pop   {r0-r3, r12, lr}     \n"
-        "ldr   r3, =0x2000F5A0      \n"  /* Exact displaced instruction #1 */
-        "push  {r4}                 \n"  /* Exact displaced instruction #2 */
-        "ldr   r12, =0x0002A3DD     \n"  /* Resume VA 0x0002A3DC | 1 (Thumb) */
-        "bx    r12                  \n"
-        ".ltorg                     \n"
+        "push  {r0-r3, r12, lr}                \n"
+        "bl    f2z_rgb_hook                    \n"
+        "pop   {r0-r3, r12, lr}                \n"
+        "push  {r4, r5, r6, lr}                \n"
+        "ldr   r4, =" STR(ADDR_RGB_CTX) "      \n"
+        "ldr   r12, =" STR(VA_RGB_HOOK_RESUME_THUMB) " \n"
+        "bx    r12                             \n"
+        ".ltorg                                \n"
     );
+#else
+    /*
+     * Variant 1 (12B single RGB):
+     *   Displaced: LDR r3, =ADDR_RGB_CTX; PUSH {r4}
+     *   Resume:    VA_RGB_HOOK_RESUME_THUMB
+     */
+    __asm__ volatile (
+        "push  {r0-r3, r12, lr}                \n"
+        "bl    f2z_rgb_hook                    \n"
+        "pop   {r0-r3, r12, lr}                \n"
+        "ldr   r3, =" STR(ADDR_RGB_CTX) "      \n"
+        "push  {r4}                            \n"
+        "ldr   r12, =" STR(VA_RGB_HOOK_RESUME_THUMB) " \n"
+        "bx    r12                             \n"
+        ".ltorg                                \n"
+    );
+#endif
 }

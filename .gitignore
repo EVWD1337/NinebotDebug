@@ -50,6 +50,14 @@ app/src/main/assets/*.bin
 !app/src/main/assets/FZ3_110_DIS_v14_1_11_speed.bin
 !app/src/main/assets/TFT_Z019CYX25E8C8297_v341_power_panel_v17_blueEncrypt.bin
 !app/src/main/assets/F2Z_DIS_v865_lighting_v1.bin
+!app/src/main/assets/F2Z_110MAX_DIS_2401_lighting_v1.bin
+!app/src/main/assets/CZ90_DIS_v1323_lighting_v1.bin
+!app/src/main/assets/MZMIX25_DIS_lighting_v1.bin
+!app/src/main/assets/MMAX2_110P_DIS_lighting_v1.bin
+!app/src/main/assets/MMAX110_MK2_DIS_lighting_v1.bin
+!app/src/main/assets/MZ3_30_DIS_lighting_v1.bin
+!app/src/main/assets/FZ330_DIS_61358_lighting_v1.bin
+!app/src/main/assets/FZ3_110_DIS_v14_1_11_lighting_v1.bin
 firmware/
 firmware_f2z110/*.dec
 firmware_f2z110/*.elf
