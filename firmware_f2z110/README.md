@@ -2,7 +2,7 @@
 
 > **IMPORTANT SAFETY WARNING**  
 > - **Real-Vehicle Verified**: **`F2Z 110/90`** (`F2Z_DIS_v865_lighting_v1.bin`) — OTA flashing & custom RGB verified on physical F2z 110 hardware.  
-> - **UNTESTED ON REAL HARDWARE — USE WITH CAUTION (`未经实车测试，请慎用`)**: All **8 newly ported Cortex-M4 firmware bases** (`F2z 110 Max`, `Cz90`, `MZ MIX 25 / MZMAX2025`, `Mmax2 110P`, `MMax110MK2`, `MZ3 30`, `FZ330`, `Fz3 110`) have passed static disassembly (Capstone), 90 ARM Cortex-M4 CPU emulation tests (Unicorn, 10 tests per model), and Java self-tests, **but have NOT been flashed on physical vehicles yet**. Always confirm the vehicle has physical RGB LED strips and keep stock rollback ready.  
+> - **UNTESTED ON REAL HARDWARE — USE WITH CAUTION (`未经实车测试，请慎用`)**: All **8 newly ported Cortex-M4 firmware bases** (`F2z 110 Max`, `Cz90`, `MZ MIX 25 / MZMAX2025`, `Mmax2 110P`, `MMax110MK2`, `MZ3 30`, `FZ330`, `Fz3 110`) have passed static disassembly (Capstone), 117 ARM Cortex-M4 CPU emulation tests (Unicorn, 13 tests per model including BLE OTA warm-reset reload, exact `GET_DATA(0x2A)` Watts triggering, and real-hardware `color_id=0xFF` safety fallback), and Java self-tests, **but have NOT been flashed on physical vehicles yet**. Always confirm the vehicle has physical RGB LED strips and keep stock rollback ready.  
 > - **Excluded**: `MZMIX2024` (keeps its own v14 lighting suite untouched), `NZMIX` & `F90M` (legacy STM32 platform).
 
 ## Supported Models & Architecture Matrix
@@ -27,7 +27,7 @@ All 9 bases share the same zero-BLE-hook C99 source (`f2z110_lighting.c`), shrin
 # 1. Compile all 9 Cortex-M4 lighting firmware bases (requires Zig 0.13+ & capstone)
 python firmware_f2z110/build_f2z110_fw.py
 
-# 2. Run 90 ARM Cortex-M4 CPU emulation tests across all 9 models (requires unicorn)
+# 2. Run 117 ARM Cortex-M4 CPU emulation tests across all 9 models (requires unicorn)
 python firmware_f2z110/verify_f2z110_unicorn.py
 
 # 3. Run multi-model Java builder self-test + end-to-end Cortex-M4 emulation

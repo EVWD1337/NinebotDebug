@@ -1,14 +1,19 @@
 /*
- * Clean, zero-BLE-hook ambient RGB lighting patch for Ninebot F2Z 110/90 DIS v865 (3.5.5, RAW F2ZVCU).
- * Built strictly on F2Z_DIS_v865_stock.bin — pure static RGB lighting config + optional 25 km/h display unlock.
+ * Clean, zero-BLE-hook ambient RGB lighting patch for Ninebot Cortex-M4 DIS models.
+ * Built strictly on stock DIS images — pure static RGB lighting config + optional 25 km/h display unlock.
  * Zero BLE/UART/OTA RX modification, zero TFT modification, zero motor/ESC speed-limit modification.
  *
- * Safety architecture:
- *  1. Zero BLE RX Hook: 0x02B6A0 remains 100% stock (30 B5 CB B0), eliminating BLE disconnect/OTA risk.
- *  2. _sbrk heap top at 0x0426EC is shrunk from 0x2002FC00 to 0x2002FB00; runtime state
- *     lives strictly in 0x2002FB00..0x2002FBDF (zero overlap with MSP stack 0x2002FC00..0x20030000).
- *  3. reg_read (0x02D364) tail-calls memcpy returning out_ptr != 0; validity checks reg_table
- *     entry metadata and return == out_ptr (never checks == 0).
+ * Safety & accuracy architecture:
+ *  1. Zero BLE RX Hook: stock BLE/UART/Auth/OTA handlers remain 100% untouched.
+ *  2. _sbrk heap top is shrunk from 0x2002FC00 to 0x2002FB00; runtime state lives strictly in
+ *     0x2002FB00..0x2002FBDF (zero overlap with MSP stack 0x2002FC00..0x20030000).
+ *  3. Warm-reset / OTA config sync: because 0x2002FB00 sits outside .bss, Reset_Handler does NOT
+ *     zero it across BLE OTA warm reboots. We hash the Flash f2z_cfg block (FNV-1a) AND check
+ *     tick < rt->last_tick so every OTA flash or reboot immediately loads the new Flash config.
+ *  4. Instantaneous electrical power is read directly via stock_get_data(0x2A) (signed 16-bit
+ *     1 W units — verified identical across all 9 Cortex-M4 models, avoiding the third-party
+ *     (reg[0xBD]*1000)/reg[0x26] Wh/km energy-consumption formula bug).
+ *  5. Smooth gamma-2 perceptual breathing curve for WS2811/WS2812 RGB strips.
  */
 #include <stdint.h>
 
@@ -172,8 +177,10 @@ typedef struct {
     uint32_t status_flags;         /* +0x78 */
     uint32_t stock_rgb_snap;       /* +0x7C: R | (G<<8) | (B<<16) */
     uint32_t stock_sig_snap;       /* +0x80: color_id | (mode<<8) */
-    uint32_t custom_written;       /* +0x84: 1 if we overwrote 0x2000F5AD..AF */
+    uint32_t custom_written;       /* +0x84: 1 if we overwrote ADDR_RGB_LED */
     uint32_t last_tick;            /* +0x88 */
+    uint32_t cfg_fp;               /* +0x8C: FNV-1a fingerprint of Flash f2z_cfg */
+    uint32_t last_custom_rgb;      /* +0x90: last custom RGB written to ADDR_RGB_LED */
 } f2z_rt_t;
 
 _Static_assert(sizeof(f2z_rt_t) <= 0xE0u, "Runtime struct must fit strictly below 0x2002FC00!");
@@ -212,53 +219,78 @@ static inline const volatile f2z_light_cfg_t *cfg_ptr(void) {
     return (const volatile f2z_light_cfg_t *)((uint32_t)(FLASH_BASE) + (uint32_t)(CAVE_OFF));
 }
 
-static void rt_ensure_init(void) {
-    f2z_rt_t *rt = rt_ptr();
-    if (rt->magic == RT_MAGIC) return;
-
-    /* Zero entire runtime struct first */
-    volatile uint32_t *p = (volatile uint32_t *)rt;
-    for (uint32_t i = 0; i < sizeof(f2z_rt_t) / 4u; i++) {
-        p[i] = 0u;
+static uint32_t compute_cfg_fp(const volatile f2z_light_cfg_t *c) {
+    const volatile uint32_t *w = (const volatile uint32_t *)c;
+    uint32_t h = 0x811C9DC5u;
+    for (uint32_t i = 0; i < 18u; i++) {
+        h ^= w[i];
+        h *= 0x01000193u;
     }
-
-    const volatile f2z_light_cfg_t *c = cfg_ptr();
-    uint32_t ns  = c->nitro_source;
-    uint32_t tt  = c->custom_trigger_type;
-    uint32_t kw  = c->power_kw_watts;
-    uint32_t pp  = c->peak_percent;
-    uint32_t tp  = c->throttle_percent;
-    uint32_t cd  = c->confirm_delay_ms;
-    uint32_t ed  = c->exit_delay_ms;
-
-    rt->park_word0           = sanitize_word0(c->park_word0);
-    rt->park_word1           = sanitize_word1(c->park_word1);
-    rt->ride_word0           = sanitize_word0(c->ride_word0);
-    rt->ride_word1           = sanitize_word1(c->ride_word1);
-    rt->nitro_word0          = sanitize_word0(c->nitro_word0);
-    rt->nitro_word1          = sanitize_word1(c->nitro_word1);
-    rt->nitro_source         = (ns <= 4u) ? ns : 4u;
-    rt->custom_trigger_type  = (tt <= 2u) ? tt : 0u;
-    rt->power_kw_watts       = (kw >= 100u && kw <= 30000u) ? kw : 2000u;
-    rt->peak_percent         = (pp <= 100u) ? pp : 50u;
-    rt->throttle_percent     = (tp >= 1u && tp <= 100u) ? tp : 60u;
-    rt->min_speed_mkmh       = c->min_speed_mkmh;
-    rt->confirm_delay_ms     = (cd <= 5000u) ? cd : 100u;
-    rt->exit_delay_ms        = (ed <= 5000u) ? ed : 250u;
-    rt->follow_headlight_dim = c->follow_headlight_dim ? 1u : 0u;
-    rt->magic                = RT_MAGIC;
+    return h;
 }
 
-static void snapshot_stock_rgb(f2z_rt_t *rt, uint32_t color_id, uint32_t mode) {
+static void rt_sync_config(uint32_t tick) {
+    f2z_rt_t *rt = rt_ptr();
+    const volatile f2z_light_cfg_t *c = cfg_ptr();
+    uint32_t fp = compute_cfg_fp(c);
+
+    /*
+     * 0x2002FB00 is outside .bss, so Reset_Handler never zeroes it across BLE OTA warm resets
+     * while the main battery keeps standby SRAM alive. Reload cleanly on cold boot, warm reset
+     * (tick restarted < last_tick), or any Flash config change (cfg_fp mismatch).
+     */
+    if (rt->magic != RT_MAGIC || rt->cfg_fp != fp || tick < rt->last_tick) {
+        volatile uint32_t *p = (volatile uint32_t *)rt;
+        for (uint32_t i = 0; i < sizeof(f2z_rt_t) / 4u; i++) {
+            p[i] = 0u;
+        }
+
+        uint32_t ns  = c->nitro_source;
+        uint32_t tt  = c->custom_trigger_type;
+        uint32_t kw  = c->power_kw_watts;
+        uint32_t pp  = c->peak_percent;
+        uint32_t tp  = c->throttle_percent;
+        uint32_t cd  = c->confirm_delay_ms;
+        uint32_t ed  = c->exit_delay_ms;
+
+        rt->park_word0           = sanitize_word0(c->park_word0);
+        rt->park_word1           = sanitize_word1(c->park_word1);
+        rt->ride_word0           = sanitize_word0(c->ride_word0);
+        rt->ride_word1           = sanitize_word1(c->ride_word1);
+        rt->nitro_word0          = sanitize_word0(c->nitro_word0);
+        rt->nitro_word1          = sanitize_word1(c->nitro_word1);
+        rt->nitro_source         = (ns <= 4u) ? ns : 4u;
+        rt->custom_trigger_type  = (tt <= 2u) ? tt : 0u;
+        rt->power_kw_watts       = (kw >= 100u && kw <= 30000u) ? kw : 2000u;
+        rt->peak_percent         = (pp <= 100u) ? pp : 50u;
+        rt->throttle_percent     = (tp >= 1u && tp <= 100u) ? tp : 60u;
+        rt->min_speed_mkmh       = c->min_speed_mkmh;
+        rt->confirm_delay_ms     = (cd <= 5000u) ? cd : 100u;
+        rt->exit_delay_ms        = (ed <= 5000u) ? ed : 250u;
+        rt->follow_headlight_dim = c->follow_headlight_dim ? 1u : 0u;
+        rt->cfg_fp               = fp;
+        rt->magic                = RT_MAGIC;
+    }
+}
+
+static uint32_t read_led_rgb_packed(void) {
+    volatile uint8_t *led = (volatile uint8_t *)(uint32_t)(ADDR_RGB_LED);
+    uint32_t r = led[0];
+    uint32_t g = led[1];
+    uint32_t b = led[2];
+    return r | (g << 8) | (b << 16);
+}
+
+static int snapshot_stock_rgb(f2z_rt_t *rt, uint32_t color_id, uint32_t mode, uint32_t *out_fresh_rgb) {
+    uint32_t cur_rgb = read_led_rgb_packed();
     uint32_t sig = (color_id & 0xFFu) | ((mode & 0xFFu) << 8);
-    if (!rt->custom_written || sig != rt->stock_sig_snap) {
-        volatile uint8_t *led = (volatile uint8_t *)ADDR_RGB_LED;
-        uint32_t r = led[0];
-        uint32_t g = led[1];
-        uint32_t b = led[2];
-        rt->stock_rgb_snap = r | (g << 8) | (b << 16);
+    int fresh = (!rt->custom_written || cur_rgb != rt->last_custom_rgb);
+    if (fresh) {
+        rt->stock_rgb_snap = cur_rgb;
         rt->stock_sig_snap = sig;
     }
+    *out_fresh_rgb = cur_rgb;
+    return fresh;
 }
 
 static void restore_stock_rgb(f2z_rt_t *rt) {
@@ -303,6 +335,7 @@ static void write_custom_rgb(f2z_rt_t *rt, uint32_t rgb24, uint32_t scale255) {
     led[4] = (uint8_t)g;
     led[5] = (uint8_t)b;
 #endif
+    rt->last_custom_rgb = (r & 0xFFu) | ((g & 0xFFu) << 8) | ((b & 0xFFu) << 16);
     rt->custom_written = 1u;
 }
 
@@ -316,6 +349,13 @@ static uint32_t rainbow_color(uint32_t tick) {
     uint32_t g = (RAINBOW_32[idx][1] * inv + RAINBOW_32[next][1] * frac) >> 5;
     uint32_t b = (RAINBOW_32[idx][2] * inv + RAINBOW_32[next][2] * frac) >> 5;
     return (r << 16) | (g << 8) | b;
+}
+
+static inline uint32_t breath_gamma_scale(uint32_t p8) {
+    /* Map 0..255 phase to symmetric 0..255 triangle, then apply gamma-2 curve for smooth WS2811 perception */
+    uint32_t tri = (p8 < 128u) ? ((p8 << 1) | (p8 >> 6))
+                               : (((255u - p8) << 1) | ((255u - p8) >> 6));
+    return (tri * tri + tri) >> 8;
 }
 
 static void render_zone(f2z_rt_t *rt, uint32_t word0, uint32_t word1, uint32_t tick) {
@@ -335,10 +375,9 @@ static void render_zone(f2z_rt_t *rt, uint32_t word0, uint32_t word1, uint32_t t
         uint32_t on = ((tick / half_ms) & 1u) == 0u;
         write_custom_rgb(rt, on ? c1 : 0u, 255u);
     } else if (mode == 2u) {
-        /* Single-color smooth triangle breath: period = 256 << shift ms (0.5s..8s) */
+        /* Single-color smooth gamma-2 breath: period = 256 << shift ms (0.5s..8s) */
         uint32_t p = (tick >> shift) & 0xFFu;
-        uint32_t tri = (p < 128u) ? (p << 1) : ((255u - p) << 1);
-        write_custom_rgb(rt, c1, tri);
+        write_custom_rgb(rt, c1, breath_gamma_scale(p));
     } else if (mode == 3u) {
         /* Dual-color alternating: half-period = 500 / hz ms */
         uint32_t half_ms = 500u / hz;
@@ -348,66 +387,43 @@ static void render_zone(f2z_rt_t *rt, uint32_t word0, uint32_t word1, uint32_t t
         /* 32-segment rainbow */
         write_custom_rgb(rt, rainbow_color(tick), 255u);
     } else {
-        /* mode == 5: Dual-color breathing (full breath cycle of c1 then c2) */
+        /* mode == 5: Dual-color gamma-2 breathing (full breath cycle of c1 then c2) */
         uint32_t p9  = (tick >> shift) & 0x1FFu;
         uint32_t col = (p9 < 256u) ? c1 : c2;
-        uint32_t p   = p9 & 0xFFu;
-        uint32_t tri = (p < 128u) ? (p << 1) : ((255u - p) << 1);
-        write_custom_rgb(rt, col, tri);
+        write_custom_rgb(rt, col, breath_gamma_scale(p9 & 0xFFu));
     }
-}
-
-/* Safe register reader (reg_read tail-calls memcpy returning out_ptr != 0) */
-static int safe_read_reg_s16(uint32_t reg, uint32_t expected_off, int16_t *out) {
-    const volatile uint32_t *tbl = (const volatile uint32_t *)(uint32_t)(ADDR_REG_TABLE);
-    if (tbl[reg * 2u] != expected_off || tbl[reg * 2u + 1u] != 2u) {
-        return 0;
-    }
-    int16_t tmp = 0;
-    void *ret = stock_reg_read(reg, &tmp, (uint32_t)(REG_READ_ARG2));
-    if (ret != (void *)&tmp) {
-        return 0;
-    }
-    *out = tmp;
-    return 1;
 }
 
 static void sample_power_and_throttle(f2z_rt_t *rt, uint32_t tick) {
-    int16_t raw = 0;
-    int16_t div = 0;
-    uint32_t pflags = 8u; /* SAMPLED */
-    int raw_ok = safe_read_reg_s16(0xBDu, (uint32_t)(REG_BD_EXPECTED_OFF), &raw);
-    int div_ok = safe_read_reg_s16(0x26u, 0x04Cu, &div);
+    /*
+     * Verified across all 9 Cortex-M4 Ninebot DIS firmwares:
+     *   stock_get_data(0x2A) returns GEN_0x2A = signed 16-bit instantaneous electrical power
+     *   in 1 W units (exact same source as the TFT POWER kW gauge).
+     *   (Note: stock GEN_0x0E computes (reg[0xBD] * 1000) / reg[0x26], where reg[0x26] is speed
+     *   in 0.1 km/h, which yields 0.01 Wh/km energy consumption — NOT Watts!)
+     */
+    int32_t raw_w = (int16_t)(stock_get_data(0x2Au) & 0xFFFFu);
+    uint32_t pflags = 8u | 1u | 0x20u; /* SAMPLED | RAW_VALID | WATTS_VALID */
 
-    rt->last_raw_power = raw;
-    rt->last_divisor   = div;
-    rt->last_norm_watts = 0;
-    rt->last_peak_pct   = 0;
+    rt->last_raw_power  = raw_w;
+    rt->last_divisor    = 1;
+    rt->last_norm_watts = raw_w;
+    rt->last_peak_pct   = 0u;
     rt->last_tick       = tick;
 
-    if (raw_ok) {
-        pflags |= 1u; /* RAW_VALID */
-        if (raw > 0 && raw > rt->raw_power_peak) {
-            rt->raw_power_peak = raw;
-        }
-        if (rt->raw_power_peak > 0) {
-            pflags |= 2u; /* PEAK_VALID */
-            if (raw > 0) {
-                uint32_t pct = (uint32_t)((raw * 100) / rt->raw_power_peak);
-                if (pct > 100u) pct = 100u;
-                rt->last_peak_pct = pct;
-                if ((int32_t)raw * 100 > rt->raw_power_peak * (int32_t)rt->peak_percent) {
-                    pflags |= 4u; /* THRESHOLD_MET */
-                }
+    if (raw_w > 0 && raw_w > rt->raw_power_peak) {
+        rt->raw_power_peak = raw_w;
+    }
+    if (rt->raw_power_peak > 0) {
+        pflags |= 2u; /* PEAK_VALID */
+        if (raw_w > 0) {
+            uint32_t pct = (uint32_t)((raw_w * 100) / rt->raw_power_peak);
+            if (pct > 100u) pct = 100u;
+            rt->last_peak_pct = pct;
+            if (raw_w * 100 > rt->raw_power_peak * (int32_t)rt->peak_percent) {
+                pflags |= 4u; /* THRESHOLD_MET */
             }
         }
-    }
-    if (div_ok) {
-        pflags |= 0x10u; /* DIVISOR_VALID */
-    }
-    if (raw_ok && div_ok && div > 0) {
-        rt->last_norm_watts = ((int32_t)raw * 1000) / (int32_t)div;
-        pflags |= 0x20u; /* NORMALIZED_VALID */
     }
     rt->last_power_flags = pflags;
 
@@ -421,24 +437,53 @@ static int is_stock_nitro_color(uint32_t cid) {
 }
 
 static int is_stock_safety_color(uint32_t cid) {
-    /* Never override red fault/alarm (2), special blue (3), purple (5), green charging/cruise (6), white (11..13) */
-    return (cid == 2u) || (cid == 3u) || (cid == 5u) || (cid == 6u) || (cid >= 11u && cid <= 13u);
+    /* Protect red fault/alarm (2), purple special (5), green charging/cruise (6), white (11..13).
+     * cid == 3 (#87CEFA) is stock READY-at-standstill (<=2 km/h) and must NOT block Park/Low-speed! */
+    return (cid == 2u) || (cid == 5u) || (cid == 6u) || (cid >= 11u && cid <= 13u);
 }
 
-/* ---------------- Hook 1 C Body (called from RGB flush at 0x019FD8) ---------------- */
+static uint32_t abs_diff_u32(uint32_t a, uint32_t b) {
+    return (a >= b) ? (a - b) : (b - a);
+}
+
+/*
+ * On real Ninebot Cortex-M4 hardware, RGB_TASK iterates LED IDs 0x00..0x17:
+ * ID 0x11 writes the real RGB color_id into ADDR_STOCK_RGB_STATE and writes stock RGB into
+ * ADDR_RGB_LED, then IDs 0x12..0x17 overwrite ADDR_STOCK_RGB_STATE with color_id=0xFF before
+ * RGB_FLUSH runs. Classify the fresh stock RGB in ADDR_RGB_LED as fallback when color_id > 13.
+ */
+static void classify_fresh_stock_rgb(uint32_t rgb, int *out_safety, int *out_nitro) {
+    uint32_t r = rgb & 0xFFu;
+    uint32_t g = (rgb >> 8) & 0xFFu;
+    uint32_t b = (rgb >> 16) & 0xFFu;
+    if (r >= 40u && g == 0u && b == 0u) {
+        *out_safety = 1; /* Fault / alarm pure red */
+    } else if (g >= 40u && r == 0u && b == 0u) {
+        *out_safety = 1; /* Charging / cruise pure green */
+    } else if (r >= 30u && g == 0u && b >= 30u && abs_diff_u32(r, b) <= 2u) {
+        *out_safety = 1; /* Special purple */
+    } else if (r >= 40u && abs_diff_u32(r, g) <= 2u && abs_diff_u32(g, b) <= 2u) {
+        *out_safety = 1; /* Special white */
+    } else if (r == 0u && g == 0u && b >= 40u) {
+        *out_nitro = 1;  /* Max stock dynamic consumption blue (cid 4) */
+    }
+}
+
+/* ---------------- Hook 1 C Body (called from RGB flush) ---------------- */
 __attribute__((used))
 void f2z_rgb_hook(void) {
-    rt_ensure_init();
-    f2z_rt_t *rt = rt_ptr();
     uint32_t tick = stock_get_tick();
+    rt_sync_config(tick);
+    f2z_rt_t *rt = rt_ptr();
     rt->last_tick = tick;
 
-    /* Read stock RGB FSM state at 0x200106A0 */
-    uint32_t color_id   = *(volatile uint32_t *)(ADDR_STOCK_RGB_STATE + 0u);
-    uint32_t stock_mode = *(volatile uint8_t  *)(ADDR_STOCK_RGB_STATE + 6u);
+    /* Read stock RGB FSM state (and snapshot fresh stock RGB written by LED 0x11) */
+    uint32_t color_id   = *(volatile uint32_t *)(uint32_t)(ADDR_STOCK_RGB_STATE + 0u);
+    uint32_t stock_mode = *(volatile uint8_t  *)(uint32_t)(ADDR_STOCK_RGB_STATE + 6u);
     rt->last_stock_color = color_id;
     rt->last_stock_mode  = stock_mode;
-    snapshot_stock_rgb(rt, color_id, stock_mode);
+    uint32_t fresh_rgb = 0u;
+    int is_fresh_stock = snapshot_stock_rgb(rt, color_id, stock_mode, &fresh_rgb);
 
     /* Boot animation passthrough */
     uint32_t bd = cfg_ptr()->boot_delay_ms;
@@ -450,13 +495,21 @@ void f2z_rgb_hook(void) {
 
     uint32_t sflags = 0u;
     int stock_valid = (color_id <= 13u && stock_mode <= 2u);
-    if (stock_valid) sflags |= 1u;
+    int stock_safety = 0;
+    int stock_nitro = 0;
 
-    int stock_nitro = stock_valid && is_stock_nitro_color(color_id);
+    if (stock_valid) {
+        sflags |= 1u;
+        stock_safety = is_stock_safety_color(color_id);
+        stock_nitro  = is_stock_nitro_color(color_id);
+    } else if (is_fresh_stock) {
+        classify_fresh_stock_rgb(fresh_rgb, &stock_safety, &stock_nitro);
+    }
+
     if (stock_nitro) sflags |= 4u;
 
     /* Protect stock warning / fault / charging / special states */
-    if (stock_valid && is_stock_safety_color(color_id)) {
+    if (stock_safety) {
         sflags |= 8u;
         rt->status_flags = sflags;
         rt->nitro_active = 0u;

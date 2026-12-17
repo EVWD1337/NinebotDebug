@@ -16,6 +16,7 @@ ADDR_RT_STATE   = 0x2002FB00
 ADDR_MSP_BOTTOM = 0x2002FC00
 ADDR_TASK_SP    = 0x20028000
 VA_SENTINEL_RET = 0x0007F000
+RT_MAGIC        = 0x46325A31
 
 
 def verify_one_model(spec: dict):
@@ -34,11 +35,6 @@ def verify_one_model(spec: dict):
     mu.mem_map(0x00010000, 0x00080000)
     mu.mem_map(SRAM_BASE, SRAM_SIZE)
     mu.mem_write(FLASH_BASE, payload)
-
-    # For RAM-resident reg_table models (FZ330 / FZ3_110), populate .data reg_table entries as startup does
-    if spec["addr_reg_table"] >= SRAM_BASE:
-        mu.mem_write(spec["addr_reg_table"] + 0x26 * 8, struct.pack("<II", 0x4C, 2))
-        mu.mem_write(spec["addr_reg_table"] + 0xBD * 8, struct.pack("<II", spec["reg_bd_off"], 2))
 
     HEAP_GUARD_START = 0x2002FA00
     HEAP_GUARD_LEN   = 0x100
@@ -61,7 +57,7 @@ def verify_one_model(spec: dict):
 
     sim = {
         "tick": 0, "speed": 0, "p_ready": 0, "throttle": 0,
-        "reg_bd": 0, "reg_26": 100,
+        "power_w": 0, "reg_read_calls": 0,
         "hit_rgb_resume": False, "resume_r3": 0, "resume_r4": 0, "resume_sp": 0,
     }
 
@@ -73,24 +69,15 @@ def verify_one_model(spec: dict):
             did = uc.reg_read(UC_ARM_REG_R0)
             if did == 0x03:   val = sim["speed"]
             elif did == 0x18: val = 1
+            elif did == 0x2A: val = sim["power_w"] & 0xFFFF  # unsigned 16-bit halfword as stock GET_DATA(0x2A) returns
             elif did == 0x47: val = sim["p_ready"]
             elif did == 0x44: val = sim["throttle"]
             else:             val = 0
             uc.reg_write(UC_ARM_REG_R0, val & 0xFFFFFFFF)
             uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
         elif address == va_reg_read:
-            reg = uc.reg_read(UC_ARM_REG_R0)
-            out_ptr = uc.reg_read(UC_ARM_REG_R1)
-            arg2 = uc.reg_read(UC_ARM_REG_R2)
-            assert arg2 == spec["reg_read_arg2"], f"{spec['id']} reg_read arg2={arg2} != {spec['reg_read_arg2']}"
-            if reg == 0xBD:
-                uc.mem_write(out_ptr, struct.pack("<h", sim["reg_bd"]))
-                uc.reg_write(UC_ARM_REG_R0, out_ptr)
-            elif reg == 0x26:
-                uc.mem_write(out_ptr, struct.pack("<h", sim["reg_26"]))
-                uc.reg_write(UC_ARM_REG_R0, out_ptr)
-            else:
-                uc.reg_write(UC_ARM_REG_R0, 0)
+            sim["reg_read_calls"] += 1
+            uc.reg_write(UC_ARM_REG_R0, 0)
             uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
         elif address == va_rgb_resume:
             sim["hit_rgb_resume"] = True
@@ -127,9 +114,10 @@ def verify_one_model(spec: dict):
             assert sim["resume_sp"] == ADDR_TASK_SP - 4, f"{spec['id']}: SP wrong"
             return tuple(mu.mem_read(addr_led, 3))
 
-    def load_flash_cfg(park_w0, park_w1, ride_w0, ride_w1, nitro_w0, nitro_w1,
-                       nitro_src, trig_type, watts, peak_pct, thr_pct,
-                       min_spd=0, confirm_ms=100, exit_ms=250, dim_follow=1, boot_ms=5000):
+    def write_flash_cfg(park_w0, park_w1, ride_w0, ride_w1, nitro_w0, nitro_w1,
+                        nitro_src, trig_type, watts, peak_pct, thr_pct,
+                        min_spd=0, confirm_ms=100, exit_ms=250, dim_follow=1, boot_ms=5000,
+                        clear_ram=True):
         words = [
             0x4C5A3246, 1,
             park_w0, park_w1, ride_w0, ride_w1, nitro_w0, nitro_w1,
@@ -137,18 +125,21 @@ def verify_one_model(spec: dict):
             min_spd, confirm_ms, exit_ms, dim_follow, boot_ms, 0, 0,
         ]
         mu.mem_write(va_cfg_block, struct.pack("<20I", *words))
-        mu.mem_write(ADDR_RT_STATE, bytes(160))
+        if clear_ram:
+            mu.mem_write(ADDR_RT_STATE, bytes(0xE0))
 
     # 1. Boot delay (< 5s)
     set_stock_rgb(0xAA, 0xBB, 0xCC, color_id=1, stock_mode=0, dim=100)
     assert call_rgb(1000) == (0xAA, 0xBB, 0xCC)
 
-    # 2. P-gear breath + headlight 50% dim
+    # 2. P-gear smooth gamma-2 breath + headlight 50% dim
     sim["p_ready"] = 0; sim["speed"] = 0
     set_stock_rgb(0xFF, 0xA5, 0x00, color_id=1, stock_mode=0, dim=100)
-    assert call_rgb(6144) == (0, 0, 0)
-    pk = call_rgb(7168)
-    assert pk[0] > 240 and 95 < pk[1] < 115 and 170 < pk[2] < 185
+    assert call_rgb(6144) == (0, 0, 0)                      # p=0   -> gamma 0%
+    mid = call_rgb(6656)                                    # p=64  -> gamma ~25% (not linear 50%!)
+    assert 55 <= mid[0] <= 72, f"{spec['id']} breath mid not gamma-2: {mid}"
+    pk = call_rgb(7168)                                     # p=128 -> gamma ~100%
+    assert pk[0] > 245 and 98 < pk[1] < 110 and 175 < pk[2] < 185, f"{spec['id']} breath peak wrong: {pk}"
     set_stock_rgb(0xFF, 0xA5, 0x00, color_id=1, stock_mode=0, dim=50)
     dm = call_rgb(7168)
     assert abs(dm[0] - pk[0] // 2) <= 2
@@ -158,18 +149,18 @@ def verify_one_model(spec: dict):
         set_stock_rgb(*rgb, color_id=cid, stock_mode=1, dim=100)
         assert call_rgb(8000) == rgb
 
-    # 4. Riding Dual Breathing
+    # 4. Riding Dual Breathing (gamma-2 peak on C1 then C2)
     sim["p_ready"] = 1; sim["speed"] = 15000
     set_stock_rgb(0x1E, 0x90, 0xFF, color_id=1, stock_mode=0, dim=100)
     c1 = call_rgb(9216); c2 = call_rgb(11264)
-    assert c1[2] > 235 and c1[0] < 150 and c2[0] > 240 and c2[1] < 90 and c2[2] > 200
+    assert c1[2] > 240 and c1[0] < 145 and c2[0] > 245 and c2[1] < 85 and c2[2] > 205
 
     # 5. Source=4 stock nitro priority
     set_stock_rgb(0x41, 0x69, 0xFF, color_id=8, stock_mode=0, dim=100)
     assert call_rgb(12000) == (0x41, 0x69, 0xFF)
 
     # 6. Static Flash Config: P-Off + Rainbow
-    load_flash_cfg(
+    write_flash_cfg(
         (3 << 27) | (0 << 24) | 0x000000, (3 << 24),
         (3 << 27) | (4 << 24) | 0x000000, (3 << 24),
         (3 << 27) | (3 << 24) | 0xFF0000, (3 << 24) | 0x0000FF,
@@ -182,12 +173,12 @@ def verify_one_model(spec: dict):
     r0 = call_rgb(16384); r1 = call_rgb(18432)
     assert r0[0] > 240 and r0[1] < 10 and r1[1] > 240 and r1[2] > 240
 
-    # 7. Fixed 1.8 kW trigger + confirm/exit delays + DualAlt 4Hz
-    sim["reg_bd"] = 250; sim["reg_26"] = 100
+    # 7. Fixed 1.8 kW trigger (via GET_DATA 0x2A Watts) + confirm/exit delays + DualAlt 4Hz
+    sim["power_w"] = 2500
     call_rgb(30000)
     assert call_rgb(30125) == (0, 0, 254)
     assert call_rgb(30250) == (254, 0, 0)
-    sim["reg_bd"] = 50
+    sim["power_w"] = 500
     assert call_rgb(30375) == (0, 0, 254)
     assert call_rgb(30500) == (254, 0, 0)
     after = call_rgb(30700)
@@ -195,11 +186,11 @@ def verify_one_model(spec: dict):
 
     # 8. Peak %, Throttle %, Source=1 Stock Recolor
     for src, tt, setup in [
-        (3, 1, lambda: sim.update({"reg_bd": 200})),
-        (3, 2, lambda: sim.update({"throttle": 75})),
+        (3, 1, lambda: sim.update({"power_w": 2000})),
+        (3, 2, lambda: sim.update({"power_w": 0, "throttle": 75})),
         (1, 0, lambda: set_stock_rgb(0x1E, 0x90, 0xFF, color_id=8, stock_mode=0, dim=100)),
     ]:
-        load_flash_cfg(
+        write_flash_cfg(
             (3 << 27) | (0 << 24), (3 << 24),
             (3 << 27) | (4 << 24), (3 << 24),
             (3 << 27) | (3 << 24) | 0xFF0000, (3 << 24) | 0x0000FF,
@@ -209,7 +200,102 @@ def verify_one_model(spec: dict):
         call_rgb(40000)
         assert call_rgb(40125) in ((254, 0, 0), (0, 0, 254)), f"{spec['id']} src={src} tt={tt} failed"
 
-    # 9. Speed display check on F2Z_110
+    # 9. Regression #1: BLE OTA warm reset (SRAM 0x2002FB00 NOT cleared by Reset_Handler!)
+    # Simulate old SOLID (#FF0000) config lingering in 0x2002FB00 with RT_MAGIC + last_tick=50000,
+    # then Flash updated to P-gear BREATH (#FF69B4) — WITHOUT clearing SRAM!
+    write_flash_cfg(
+        (3 << 27) | (0 << 24) | 0xFF0000, (3 << 24),  # OLD: P-gear SOLID red
+        (3 << 27) | (0 << 24), (3 << 24),
+        (3 << 27) | (1 << 24) | 0xFF0000, (3 << 24),
+        4, 0, 2000, 50, 60, dim_follow=0, clear_ram=True,
+    )
+    sim["p_ready"] = 0; sim["speed"] = 0; sim["power_w"] = 0
+    set_stock_rgb(0xFF, 0xA5, 0x00, color_id=1, stock_mode=0, dim=100)
+    assert call_rgb(50000) == (254, 0, 0)  # Old SOLID active in SRAM 0x2002FB00
+    # Now flash NEW config with P-gear BREATH (#00FF00) WITHOUT zeroing 0x2002FB00 (OTA warm reset!)
+    write_flash_cfg(
+        (3 << 27) | (2 << 24) | 0x00FF00, (3 << 24),  # NEW: P-gear BREATH green
+        (3 << 27) | (0 << 24), (3 << 24),
+        (3 << 27) | (1 << 24) | 0xFF0000, (3 << 24),
+        4, 0, 2000, 50, 60, dim_follow=0, clear_ram=False,
+    )
+    # Warm reset tick restarts at 6144 (< 50000) AND cfg_fp changed -> must immediately breathe green!
+    assert call_rgb(6144) == (0, 0, 0), f"{spec['id']} OTA warm-reset stuck on stale SOLID!"
+    g_mid = call_rgb(6656)
+    g_pk  = call_rgb(7168)
+    assert g_mid[0] == 0 and 55 <= g_mid[1] <= 72 and g_pk[0] == 0 and g_pk[1] >= 250, (
+        f"{spec['id']} OTA warm-reset breath failed: mid={g_mid} pk={g_pk}"
+    )
+    # Also test Flash cfg_fp change even when tick keeps increasing (60000 > 7168)
+    write_flash_cfg(
+        (3 << 27) | (2 << 24) | 0x0000FF, (3 << 24),  # NEW: P-gear BREATH blue
+        (3 << 27) | (0 << 24), (3 << 24),
+        (3 << 27) | (1 << 24) | 0xFF0000, (3 << 24),
+        4, 0, 2000, 50, 60, dim_follow=0, clear_ram=False,
+    )
+    b_pk = call_rgb(60416)  # (60416 >> 3) & 0xFF = 7552 & 0xFF = 128 -> peak!
+    assert b_pk[0] == 0 and b_pk[1] == 0 and b_pk[2] >= 250, f"{spec['id']} cfg_fp live reload failed: {b_pk}"
+
+    # 10. Regression #2: Exact Fixed 2.0 kW + 25.0 km/h trigger (no 0.5 kW misfire, no regen misfire!)
+    write_flash_cfg(
+        (3 << 27) | (2 << 24) | 0xFF69B4, (3 << 24),
+        (3 << 27) | (0 << 24) | 0x000000, (3 << 24),  # Riding = stock
+        (3 << 27) | (3 << 24) | 0xFF0000, (3 << 24) | 0x0000FF,  # Nitro = DualAlt R/B
+        3, 0, 2000, 50, 60, min_spd=25000, confirm_ms=100, exit_ms=250, dim_follow=0,
+    )
+    sim["p_ready"] = 1
+    set_stock_rgb(0x1E, 0x90, 0xFF, color_id=0xFF, stock_mode=0, dim=100)
+    # 500 W @ 25.0 km/h (old broken Wh/km bug computed 500*1000/250 = 2000!) -> MUST NOT trigger!
+    sim["speed"] = 25000; sim["power_w"] = 500
+    call_rgb(70000)
+    assert call_rgb(70200) == (0x1E, 0x90, 0xFF), f"{spec['id']} FALSE TRIGGER at 500W @ 25km/h!"
+    # 1999 W @ 25.0 km/h -> MUST NOT trigger!
+    sim["power_w"] = 1999
+    call_rgb(70400)
+    assert call_rgb(70600) == (0x1E, 0x90, 0xFF), f"{spec['id']} FALSE TRIGGER at 1999W @ 25km/h!"
+    # -2500 W (regen braking, signed 16-bit 0xF63C) @ 30.0 km/h -> MUST NOT trigger!
+    sim["speed"] = 30000; sim["power_w"] = -2500
+    call_rgb(70800)
+    assert call_rgb(71000) == (0x1E, 0x90, 0xFF), f"{spec['id']} FALSE TRIGGER on regen -2500W!"
+    # 2500 W @ 24.9 km/h (< min_speed 25.0 km/h) -> MUST NOT trigger!
+    sim["speed"] = 24900; sim["power_w"] = 2500
+    call_rgb(71200)
+    assert call_rgb(71400) == (0x1E, 0x90, 0xFF), f"{spec['id']} FALSE TRIGGER below 25km/h!"
+    # 2000 W @ 25.0 km/h + 100 ms confirm -> MUST trigger!
+    sim["speed"] = 25000; sim["power_w"] = 2000
+    call_rgb(71600)
+    trig = call_rgb(71750)
+    assert trig in ((254, 0, 0), (0, 0, 254)), f"{spec['id']} FAILED TO TRIGGER at 2000W @ 25km/h: {trig}"
+    assert sim["reg_read_calls"] == 0, f"{spec['id']} unexpectedly called reg_read!"
+
+    # 11. Regression #3: Real-hardware color_id == 3 (READY standstill) & color_id == 0xFF clobber
+    write_flash_cfg(
+        (3 << 27) | (2 << 24) | 0xFF69B4, (3 << 24),
+        (3 << 27) | (0 << 24) | 0x000000, (3 << 24),
+        (3 << 27) | (1 << 24) | 0xFF0000, (3 << 24),
+        4, 0, 2000, 50, 60, dim_follow=0,
+    )
+    sim["p_ready"] = 1; sim["speed"] = 0; sim["power_w"] = 0
+    # READY at 0 km/h with color_id == 3 (#87CEFA) -> MUST run Park breathing, NOT blocked as safety!
+    set_stock_rgb(135, 206, 250, color_id=3, stock_mode=1, dim=100)
+    assert call_rgb(81920) == (0, 0, 0)                      # (81920 >> 3) & 0xFF = 0 -> trough
+    pk3 = call_rgb(82944)                                    # (82944 >> 3) & 0xFF = 128 -> peak
+    assert pk3[0] > 245 and 98 < pk3[1] < 110, f"{spec['id']} READY cid=3 blocked Park breath: {pk3}"
+    # Real-hardware color_id == 0xFF with fresh stock Fault Red (255,0,0) -> MUST protect!
+    set_stock_rgb(255, 0, 0, color_id=0xFF, stock_mode=0, dim=100)
+    assert call_rgb(83000) == (255, 0, 0), f"{spec['id']} cid=0xFF Fault Red not protected!"
+    # Real-hardware color_id == 0xFF with fresh stock Charging Green at 50% dim (0,127,0) -> MUST protect!
+    set_stock_rgb(0, 127, 0, color_id=0xFF, stock_mode=0, dim=50)
+    assert call_rgb(83100) == (0, 127, 0), f"{spec['id']} cid=0xFF Charging Green not protected!"
+    # Real-hardware color_id == 0xFF with fresh stock P-gear Orange (255,165,0) -> MUST run Park breathing!
+    sim["p_ready"] = 0
+    set_stock_rgb(255, 165, 0, color_id=0xFF, stock_mode=0, dim=100)
+    assert call_rgb(83968) == (0, 0, 0)                      # (83968 >> 3) & 0xFF = 0 -> trough
+    set_stock_rgb(255, 165, 0, color_id=0xFF, stock_mode=0, dim=100)
+    pk_o = call_rgb(84992)                                   # (84992 >> 3) & 0xFF = 128 -> peak
+    assert pk_o[0] > 245 and 98 < pk_o[1] < 110, f"{spec['id']} cid=0xFF P-gear Orange failed: {pk_o}"
+
+    # 12. Speed display check on F2Z_110
     if spec["id"] == "F2Z_110":
         def call_spd(v):
             mu.reg_write(UC_ARM_REG_R0, v)
@@ -222,17 +308,17 @@ def verify_one_model(spec: dict):
         mu.ctl_remove_cache(0x00037588, 0x00037600)
         assert call_spd(35000) == 250
 
-    # 10. MSP stack & heap canary check
+    # 13. MSP stack & heap canary check
     assert bytes(mu.mem_read(HEAP_GUARD_START, HEAP_GUARD_LEN)) == heap_canary, f"{spec['id']} HEAP CORRUPT!"
     assert bytes(mu.mem_read(ADDR_MSP_BOTTOM, MSP_GUARD_LEN)) == msp_canary, f"{spec['id']} MSP CORRUPT!"
     kind = "9B_LR" if is_9b_lr else "12B  "
-    print(f"[PASS] {spec['id']:12s} ({kind}) — 10/10 ARM Cortex-M4 tests passed, 0B MSP/heap corruption!")
+    print(f"[PASS] {spec['id']:12s} ({kind}) — 13/13 ARM Cortex-M4 tests passed (incl. OTA warm-reset + 2kW/25kmh + cid=0xFF), 0B MSP/heap corruption!")
 
 
 def run_tests():
     for spec in MODEL_SPECS:
         verify_one_model(spec)
-    print(f"\nALL {len(MODEL_SPECS)} MODELS x 10 = {len(MODEL_SPECS)*10} ARM CORTEX-M4 EMULATION TESTS PASSED 100%!")
+    print(f"\nALL {len(MODEL_SPECS)} MODELS x 13 = {len(MODEL_SPECS)*13} ARM CORTEX-M4 EMULATION TESTS PASSED 100%!")
 
 
 if __name__ == "__main__":

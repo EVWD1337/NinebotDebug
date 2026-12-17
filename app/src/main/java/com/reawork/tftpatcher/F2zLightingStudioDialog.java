@@ -628,8 +628,7 @@ final class F2zLightingStudioDialog extends Dialog {
         }
         if (z.mode == F2zLightingConfig.MODE_BREATH) {
             int p = (int) ((tickMs >>> z.breathShift) & 0xFFL);
-            int tri = p < 128 ? (p << 1) : ((255 - p) << 1);
-            return scaleRgb(z.primaryRgb, tri);
+            return scaleRgb(z.primaryRgb, breathGammaScale(p));
         }
         if (z.mode == F2zLightingConfig.MODE_RAINBOW) {
             long phase = tickMs >>> 2;
@@ -645,9 +644,12 @@ final class F2zLightingStudioDialog extends Dialog {
         // MODE_DUAL_BREATH
         int p9 = (int) ((tickMs >>> z.breathShift) & 0x1FFL);
         int col = p9 < 256 ? z.primaryRgb : z.secondRgb;
-        int p = p9 & 0xFF;
-        int tri = p < 128 ? (p << 1) : ((255 - p) << 1);
-        return scaleRgb(col, tri);
+        return scaleRgb(col, breathGammaScale(p9 & 0xFF));
+    }
+
+    private static int breathGammaScale(int p8) {
+        int tri = p8 < 128 ? ((p8 << 1) | (p8 >>> 6)) : (((255 - p8) << 1) | ((255 - p8) >>> 6));
+        return (tri * tri + tri) >>> 8;
     }
 
     private static int scaleRgb(int rgb, int scale255) {

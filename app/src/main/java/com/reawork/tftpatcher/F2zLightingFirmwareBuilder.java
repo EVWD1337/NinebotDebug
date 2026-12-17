@@ -24,9 +24,9 @@ final class F2zLightingFirmwareBuilder {
 
     // Legacy F2Z 110/90 constants retained for compatibility with existing checks
     static final String BASE_ASSET = "F2Z_DIS_v865_lighting_v1.bin";
-    static final int BASE_ENCRYPTED_SIZE = 414800;
+    static final int BASE_ENCRYPTED_SIZE = 414848;
     static final String BASE_SHA256 =
-            "5BA857F5300DDB6E9061C4D40A9B679E2B82B76E992ECBA87B0FAF92FCD483F8";
+            "396F8195F3BCBF3723FA069648F4A497FE880440C15DCD9D739EDEE550B6FFE4";
     static final int SPEED_CAP_FILE_OFFSET = 0x275A4;
     static final int RX_HOOK_FILE_OFFSET = 0x02BAA0;
     static final byte[] RX_STOCK_BYTES = {0x30, (byte) 0xB5, (byte) 0xCB, (byte) 0xB0};
@@ -88,8 +88,8 @@ final class F2zLightingFirmwareBuilder {
     static final ModelSpec SPEC_F2Z_110 = new ModelSpec(
             "F2Z_110", "F2Z 110/90", "F2Z110_90_DIS355", "DIS 3.5.5 (v865)", "RAW F2ZVCU",
             "F2Z_DIS_v865_lighting_v1.bin", "F2Z_DIS_v865_stock.bin",
-            414800, 0x64CA0, 0x42AEC,
-            "5BA857F5300DDB6E9061C4D40A9B679E2B82B76E992ECBA87B0FAF92FCD483F8",
+            414848, 0x64CA0, 0x42AEC,
+            "396F8195F3BCBF3723FA069648F4A497FE880440C15DCD9D739EDEE550B6FFE4",
             "RAW F2ZVCU",
             new int[][]{{0x275A4, 0x67, 0x00}, {0x275A5, 0xDC, 0xBF}},
             true
@@ -98,8 +98,8 @@ final class F2zLightingFirmwareBuilder {
     static final ModelSpec SPEC_F2Z_110MAX = new ModelSpec(
             "F2Z_110MAX", "F2z 110 Max", "F2Z110MAX_DIS2401", "DIS 2401 (3.97.8739)", "RAW D3X2FCT",
             "F2Z_110MAX_DIS_2401_lighting_v1.bin", "F2Z_110MAX_DIS_2401_stock.bin",
-            425288, 0x67594, 0x49250,
-            "AEABA6DC821AE63D18E9275F743203176E85C5589ADB016908F06311D7CA3A38",
+            425328, 0x67594, 0x49250,
+            "ED78845F880E31B9C12B8EA8335D4D109FA57537825DE490AD9C124FB31F0C26",
             "RAW D3X2FCT",
             new int[][]{{0x2CF99, 0xDD, 0xE0}},
             false
@@ -108,8 +108,8 @@ final class F2zLightingFirmwareBuilder {
     static final ModelSpec SPEC_CZ90 = new ModelSpec(
             "CZ90", "Cz90", "CZ90_DIS1323", "DIS v1323", "RAW CzMIXVCU",
             "CZ90_DIS_v1323_lighting_v1.bin", "CZ90_DIS_v1323_stock.bin",
-            439992, 0x6AF04, 0x47128,
-            "4263785F4973D98C127E90F8EA9A18008DCC315A2AF750256F10ABC12767E043",
+            440032, 0x6AF04, 0x47128,
+            "55A668F5BB812858D78D0C8B58255DCF0341425575482BA02B4861C830079CBB",
             "RAW CzMIXVCU",
             new int[][]{{0x2BBD8, 0x67, 0x00}, {0x2BBD9, 0xDC, 0xBF}, {0x2BBF7, 0xDD, 0xE0},
                     {0x2BC4F, 0xDD, 0xE0}, {0x2BCA4, 0xA8, 0x00}},
@@ -119,8 +119,8 @@ final class F2zLightingFirmwareBuilder {
     static final ModelSpec SPEC_MZMIX25 = new ModelSpec(
             "MZMIX25", "MZ MIX 25", "MZMIX25_DIS315", "DIS v3.1.5", "RAW MZPROVC1",
             "MZMIX25_DIS_lighting_v1.bin", "MZMIX25_stock.bin",
-            414736, 0x64C38, 0x43474,
-            "DDBCAB22654F8DC748D8BED704A5C7FD67C7AAD253323D228F79F7FAC5E4BE54",
+            414752, 0x64C38, 0x43474,
+            "EECA0D90EAE19F2A18D18F50E8305BB080C6CEED1D317594E5F8CE8C41F84770",
             "RAW MZPROVC1",
             new int[][]{{0x27A19, 0xDD, 0xE0}, {0x27A84, 0xA8, 0x3C}, {0x27A85, 0xBF, 0x46},
                     {0x27A86, 0x3C, 0x00}, {0x27A87, 0x46, 0xBF}},
@@ -130,8 +130,8 @@ final class F2zLightingFirmwareBuilder {
     static final ModelSpec SPEC_MMAX2_110P = new ModelSpec(
             "MMAX2_110P", "Mmax2 110P", "MMAX2_110P_DIS641", "DIS v6.4.1", "RAW D2X2FCT",
             "MMAX2_110P_DIS_lighting_v1.bin", "MMAX2_110P_stock.bin",
-            433304, 0x694C8, 0x4B520,
-            "493AF8E2BF3715B68B624FE52CA05486E7C2CF2E37ABA849B46B804198A443B9",
+            433328, 0x694C8, 0x4B520,
+            "501D1594B6AD3709AFC76BD0EA7172A86E3A7BB85137273956A961CCB8B3BBE5",
             "RAW D2X2FCT",
             new int[][]{{0x2EF81, 0xDD, 0xE0}, {0x2EFEC, 0xA8, 0x3C}, {0x2EFED, 0xBF, 0x46},
                     {0x2EFEE, 0x3C, 0x00}, {0x2EFEF, 0x46, 0xBF}},
@@ -141,8 +141,8 @@ final class F2zLightingFirmwareBuilder {
     static final ModelSpec SPEC_MMAX110_MK2 = new ModelSpec(
             "MMAX110_MK2", "MMax110MK2", "MMAX110MK2_DIS", "DIS 原厂基线", "RAW D2X2FCT",
             "MMAX110_MK2_DIS_lighting_v1.bin", "MMAX110_MK2_stock.bin",
-            436656, 0x6A1DC, 0x4EE18,
-            "BFA0826425FD0C45069FEC767551BA074664223B469D3C6B7DA1C3E866A43E83",
+            436680, 0x6A1DC, 0x4EE18,
+            "03B9844FE6A8D43E2A43AD0FBA3DA31A7F3BFC908C65005CFDE3D8729BF83252",
             "RAW D2X2FCT",
             new int[0][],
             false
@@ -151,8 +151,8 @@ final class F2zLightingFirmwareBuilder {
     static final ModelSpec SPEC_MZ3_30 = new ModelSpec(
             "MZ3_30", "MZ3 30", "MZ3_30_DIS237", "DIS v2.37.8412", "RAW 95PROVC1",
             "MZ3_30_DIS_lighting_v1.bin", "MZ3_30_original.bin",
-            420104, 0x66134, 0x42EF4,
-            "D1B9EB350683917D1E9270617312BBB31B52EDD29D6159D122B9B44E8B6E56CF",
+            420128, 0x66134, 0x42EF4,
+            "B286C851E64484F656F8C2A57E0C5C6B167359004E2F432810CEC22EC3AB27C9",
             "RAW 95PROVC1",
             new int[][]{{0x27381, 0xDD, 0xE0}, {0x273EC, 0xA8, 0x3C}, {0x273ED, 0xBF, 0x46},
                     {0x273EE, 0x3C, 0x00}, {0x273EF, 0x46, 0xBF}},
@@ -162,8 +162,8 @@ final class F2zLightingFirmwareBuilder {
     static final ModelSpec SPEC_FZ330 = new ModelSpec(
             "FZ330", "FZ330", "FZ330_DIS61358", "DIS 61358", "RAW 24X03",
             "FZ330_DIS_61358_lighting_v1.bin", "FZ330_DIS_61358_stock.bin",
-            406720, 0x62CF4, 0x3C670,
-            "505FF77D20BA815E3A77E21DED50D5EFBB2E542D6FE915247055269729F71B7A",
+            406752, 0x62CF4, 0x3C670,
+            "02F8CAB717BBDE1FFE1D2A305A16C5F53C07A92EDA7F5A85B761DDC3FD1F94CA",
             "RAW 24X03",
             new int[][]{{0x22A56, 0x40, 0x00}, {0x22A57, 0xF3, 0xF0},
                     {0x22A59, 0x80, 0xB8}, {0x22B49, 0xDD, 0xE0}},
@@ -173,8 +173,8 @@ final class F2zLightingFirmwareBuilder {
     static final ModelSpec SPEC_FZ3_110 = new ModelSpec(
             "FZ3_110", "Fz3 110", "FZ3_110_DIS14111", "DIS v14.1.11", "RAW 24X03",
             "FZ3_110_DIS_v14_1_11_lighting_v1.bin", "FZ3_110_DIS_v14_1_11_stock.bin",
-            414768, 0x64C60, 0x3D9B0,
-            "DD1A3EDA4B4641D8EF3B0B441702C5AEA539522DB66DAAF2059237FA8A567D29",
+            414792, 0x64C60, 0x3D9B0,
+            "68AD6CFEAA8D64E3AF024D73EC378D49031EEB27364A6497F81087555A7B14F0",
             "RAW 24X03",
             new int[][]{{0x23956, 0x40, 0x00}, {0x23957, 0xF3, 0xF0},
                     {0x23959, 0x80, 0xB8}, {0x23A49, 0xDD, 0xE0}},
