@@ -194,10 +194,10 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     private static final String NZMIX_DIS_V314_DISPLAY_ASSET = "NZMIX_DIS_v314_displayv4.bin";
     private static final String NZMIX_DIS_V314_DISPLAY_SHA256 =
             "d074a84e0ce663bb2f620964222ac7c4d69b177df6d53a136374b70f42503d67";
-    private static final String NZMIX_DIS_BOOST_ASSET = "NZMIX_DIS_StandbyPinkBreathingBoost.bin";
+    private static final String NZMIX_DIS_BOOST_ASSET = "NZMIX_DIS_ThirdParty_PurpleStrobe.bin";
     private static final String NZMIX_DIS_BOOST_SHA256 =
-            "7287da3945068174fffd3726e9ca8cf05af7c2dac1401d26117a123197cb0206";
-    private static final String NZMIX_DIS_BOOST_LABEL = "待机粉色呼吸加速爆闪";
+            "6066979f355701cf663248c2269c828cb62013d2e1369154fe588c48b19c8747";
+    private static final String NZMIX_DIS_BOOST_LABEL = "加速紫色爆闪解25";
     private static final int NZMIX_DIS_SIZE = 102408;
     private static final String F90M_DIS_STOCK_ASSET = "F90M_DIS_v2_5_11_stock.bin";
     private static final String F90M_DIS_STOCK_SHA256 =
@@ -593,7 +593,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         disSpeedButton.setOnClickListener(v -> confirmDisSpeedOta());
         addOperation(advanced, disSpeedButton, 0);
         disNzMixBoostButton = createOperationButton(
-                "DIS · NZMIX\n" + NZMIX_DIS_BOOST_LABEL + " · 无糖红茶提供");
+                "DIS · NZMIX\n" + NZMIX_DIS_BOOST_LABEL + " · 第三方用户上传");
         disNzMixBoostButton.setVisibility(View.GONE);
         disNzMixBoostButton.setEnabled(false);
         disNzMixBoostButton.setOnClickListener(v -> confirmDisNzMixBoostOta());
@@ -1064,13 +1064,13 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         if (thirdPartyNoticeView != null) {
             thirdPartyNoticeView.setText(isMzMax2025Profile()
                     ? "拾贰提供候选固件 · 未经实车验证"
-                    : isNzMixProfile()
-                    ? "Zeus 提供 · 第三方用户上传固件"
                     : isF90mProfile()
                     ? "第三方用户上传固件 · 暂无原厂固件"
                     : "第三方提供");
             thirdPartyNoticeView.setVisibility(
-                    isThirdPartySpeedProfile() ? View.VISIBLE : View.GONE
+                    isThirdPartySpeedProfile() && !isNzMixProfile()
+                            ? View.VISIBLE
+                            : View.GONE
             );
         }
         boolean hasTft = hasTftFirmwareForSelection();
@@ -1935,7 +1935,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
             case NZMIX_DIS_V314_STOCK_SHA256:
                 return "NZMIX DIS V1.3.14 原厂";
             case NZMIX_DIS_BOOST_SHA256:
-                return "NZMIX DIS " + NZMIX_DIS_BOOST_LABEL + "（无糖红茶提供）";
+                return "NZMIX DIS " + NZMIX_DIS_BOOST_LABEL + "（第三方用户上传）";
             case F90M_DIS_STOCK_SHA256:
                 return "F90M DIS V2.5.11 原厂";
             case MMAX110_MK2_DIS_STOCK_SHA256:
@@ -2143,7 +2143,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         new AppDialog.Builder(this)
                 .setTitle("确认写入 NZMIX " + NZMIX_DIS_BOOST_LABEL)
                 .setMessage("目标：NZMIX DIS 仪表控制器\n\n"
-                        + "无糖红茶提供的固件，尚未进行实车刷写验证。\n"
+                        + "第三方用户上传的固件，尚未进行实车刷写验证。\n"
                         + "写入期间保持车辆上电，不要锁车或断开蓝牙。")
                 .setPositiveButton("继续", (dialog, which) -> showFinalFirmwareConfirmation(
                         "NZMIX DIS 仪表控制器",

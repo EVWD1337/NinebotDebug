@@ -152,7 +152,7 @@ public final class SplashActivity extends Activity {
     }
 
     private boolean shouldShowReleaseAnnouncement() {
-        return BuildConfig.VERSION_CODE == 83
+        return BuildConfig.VERSION_CODE == 84
                 && getSharedPreferences(RELEASE_ANNOUNCEMENT_PREFS, MODE_PRIVATE)
                 .getInt(LAST_ANNOUNCED_VERSION, 0) < BuildConfig.VERSION_CODE;
     }
@@ -161,9 +161,7 @@ public final class SplashActivity extends Activity {
         if (releaseAnnouncementDialog != null && releaseAnnouncementDialog.isShowing()) return;
         AppDialog dialog = new AppDialog.Builder(this)
                 .setTitle("2.9.0 更新公告")
-                .setMessage("MZMIX2024 灯效固件更新为 v14，并新增设置功能。\n\n"
-                        + "NZMIX 的待机粉色呼吸加速爆闪固件现使用无糖红茶提供的版本，"
-                        + "V1.3.14 原厂恢复入口继续保留。")
+                .setMessage("回退 NZMIX 解速固件。")
                 .setPositiveButton("知道了", (ignored, which) -> {
                     getSharedPreferences(RELEASE_ANNOUNCEMENT_PREFS, MODE_PRIVATE).edit()
                             .putInt(LAST_ANNOUNCED_VERSION, BuildConfig.VERSION_CODE)

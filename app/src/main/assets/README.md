@@ -37,7 +37,7 @@ CZ90_DIS_v1323_stock.bin
 CZ90_DIS_v1323_speed.bin
 NZMIX_DIS_v314_displayv4.bin
 NZMIX_DIS_v314_stock.bin
-NZMIX_DIS_StandbyPinkBreathingBoost.bin
+NZMIX_DIS_ThirdParty_PurpleStrobe.bin
 F90M_DIS_v2_5_11_speed.bin
 F90M_DIS_v2_5_11_stock.bin
 ```
@@ -208,8 +208,8 @@ The speed image is a third-party display-unlock upload and is labeled
 MZMIX2024 lighting image.
 
 The `NZMIX` manual firmware profile includes the user-supplied V1.3.14 stock
-image, a V1.3.14 display image from Zeus, and a standby pink breathing boost
-image from 无糖红茶. The app offers them separately under “其他固件”.
+image, a V1.3.14 display image from Zeus, and the earlier purple strobe boost
+image uploaded by a third party. The app offers them separately under “其他固件”.
 
 ```text
 NZMIX_DIS_v314_displayv4.bin (102408 bytes)
@@ -221,13 +221,13 @@ NZMIX_DIS_v314_stock.bin (102408 bytes)
   Source: nzmix.仪表控制器.V1.3.14.bin
   SHA-256: 3ac421aebd2fadc6026a8daa559b51108f7b76c91d9940c55c7da5866c98d380
 
-NZMIX_DIS_StandbyPinkBreathingBoost.bin (102408 bytes)
-  Source: NZMIX_待机粉色呼吸加速爆闪.bin, supplied by 无糖红茶
-  SHA-256: 7287da3945068174fffd3726e9ca8cf05af7c2dac1401d26117a123197cb0206
+NZMIX_DIS_ThirdParty_PurpleStrobe.bin (102408 bytes)
+  Source: third-party user upload
+  SHA-256: 6066979f355701cf663248c2269c828cb62013d2e1369154fe588c48b19c8747
 ```
 
 The app verifies each file's size and SHA-256 before writing. The V1.3.14 stock
-image and the new image supplied by 无糖红茶 await on-vehicle validation.
+image and the third-party upload await on-vehicle validation.
 
 The manual `F90M / 老款 FZMix` profile offers V2.5.11 stock recovery and a
 third-party speed image. Both files are bundled as supplied.
