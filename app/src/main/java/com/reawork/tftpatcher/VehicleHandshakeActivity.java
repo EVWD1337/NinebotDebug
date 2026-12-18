@@ -1605,7 +1605,8 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         }
         if (deviceMetaView != null) {
             deviceMetaView.setText(
-                    (hit.advertisedName == null ? selectedAddress : hit.advertisedName)
+                    (hit.advertisedName == null ? selectedAddress
+                            : VehicleModelCatalog.visibleDeviceName(hit.advertisedName))
                             + " · 正在连接"
             );
         }
@@ -1622,6 +1623,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     }
 
     private void selectFirmwareForVehicle(String serial) {
+        if (serial != null) serial = serial.trim();
         if (serial == null || serial.length() < 4) {
             return;
         }
@@ -1649,6 +1651,8 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
             targetProfile = FIRMWARE_F2Z_110MAX;
         } else if ("0MDA".equals(code)) {
             targetProfile = FIRMWARE_CZ90;
+        } else if (VehicleModelCatalog.isF90mSerial(serial)) {
+            targetProfile = FIRMWARE_F90M;
         }
         if (targetProfile != null && !targetProfile.equals(selectedFirmware)) {
             selectedFirmware = targetProfile;
@@ -2376,7 +2380,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
                         + "target=0x01\n"
                         + "trans_mode=1"
         );
-        client.startDisOta(firmware, new VehicleBleClient.DisOtaListener() {
+        client.startDisOta(firmware, isF90mProfile(), new VehicleBleClient.DisOtaListener() {
             @Override
             public void onStage(String message) {
                 runOnUiThread(() -> {
@@ -3148,6 +3152,10 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     @Override
     public void onIdentity(VehicleBleClient.Identity identity) {
         runOnUiThread(() -> {
+            // Reconcile the initial BLE name with the vehicle's serial only once, before pairing.
+            if (currentIdentity == null && (isF90mProfile() || VehicleModelCatalog.isF90mSerial(identity.serial))) {
+                selectFirmwareForVehicle(identity.serial);
+            }
             currentIdentity = identity;
             updateConnectionUi(true);
             reportView.append(
@@ -3729,7 +3737,8 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
 
         String inventoryLabel() {
             StringBuilder builder = new StringBuilder();
-            String displayName = advertisedName == null ? "(unnamed)" : advertisedName;
+            String displayName = advertisedName == null ? "(unnamed)"
+                    : VehicleModelCatalog.visibleDeviceName(advertisedName);
             String modelLabel = VehicleModelCatalog.scanLabel(advertisedName);
             if (modelLabel != null) {
                 builder.append(modelLabel).append('\n');

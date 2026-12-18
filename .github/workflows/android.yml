@@ -22,6 +22,12 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Check F90M model catalog and DIS 128B packet framing
+        run: |
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/f90m" -sourcepath app/src/main/java \
+            app/src/test/java/com/reawork/tftpatcher/F90mDisOtaSelfTest.java
+          java -cp "$RUNNER_TEMP/f90m" com.reawork.tftpatcher.F90mDisOtaSelfTest
+
       - name: Build debug APK
         run: ./gradlew assembleDebug --no-daemon
 
