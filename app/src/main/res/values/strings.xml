@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">九号调试</string>
-    <string name="brand_name">Ninebot Debug</string>
+    <string name="app_name">九号调试(氛围灯测试)</string>
+    <string name="brand_name">Ninebot Debug · 氛围灯测试</string>
 </resources>
