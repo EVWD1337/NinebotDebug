@@ -1590,7 +1590,8 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         }
         hits.sort(Comparator.comparingInt((ScanHit hit) -> hit.rssi).reversed());
         if (!unfiltered && hits.size() == 1) {
-            status("找到车辆，正在连接…");
+            status(HandshakeRoute.offerChoice(hits.get(0).advertisedName)
+                    ? "找到车辆，请选择连接方式" : "找到车辆，正在连接…");
             connect(hits.get(0));
             return;
         }
@@ -1610,6 +1611,20 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     }
 
     private void connect(ScanHit hit) {
+        if (!HandshakeRoute.offerChoice(hit.advertisedName)) {
+            connect(hit, HandshakeRoute.STANDARD);
+            return;
+        }
+        new AppDialog.Builder(this)
+                .setTitle("选择本次连接方式")
+                .setMessage("请先使用标准连接。如果读取车辆身份超时，可重新选择车辆并尝试兼容连接。此选择仅对本次连接生效。")
+                .setPositiveButton("标准连接", (dialog, which) -> connect(hit, HandshakeRoute.STANDARD))
+                .setNeutralButton("兼容连接", (dialog, which) -> connect(hit, HandshakeRoute.COMPATIBLE))
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void connect(ScanHit hit, HandshakeRoute route) {
         currentIdentity = null;
         selectedAddress = hit.device.getAddress();
         selectFirmwareForVehicle(hit.advertisedName);
@@ -1639,7 +1654,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
                 ? hit.advertisedName == null ? "(unnamed)" : hit.advertisedName
                 : modelName)
                 + "…");
-        client.connect(hit.device, hit.advertisedName);
+        client.connect(hit.device, hit.advertisedName, route);
     }
 
     private void selectFirmwareForVehicle(String serial) {
