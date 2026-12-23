@@ -39,6 +39,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -1700,7 +1701,13 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         pairingInProgress = true;
         pairButton.setEnabled(false);
         status("正在配对，请按车辆按键确认…");
-        client.pair(currentIdentity).whenComplete((key16, error) -> runOnUiThread(() -> {
+        VehicleBleClient.Identity identity = currentIdentity;
+        String address = selectedAddress;
+        client.pair(identity).whenComplete((key16, error) -> runOnUiThread(() -> {
+            if (identity != currentIdentity || isFinishing() || isDestroyed()) {
+                if (key16 != null) Arrays.fill(key16, (byte) 0);
+                return;
+            }
             if (error != null) {
                 pairingInProgress = false;
                 status("配对失败：" + safeMessage(error));
@@ -1708,10 +1715,12 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
                 return;
             }
             try {
-                keyStore.save(clientDeviceAddress(), key16);
+                keyStore.save(address, key16);
                 reportView.append("\n\nPairing key: saved with Android Keystore");
             } catch (Exception exception) {
                 reportView.append("\n\nPairing key save failed: " + safeMessage(exception));
+            } finally {
+                Arrays.fill(key16, (byte) 0);
             }
             pairingInProgress = false;
             status("配对及车辆认证成功。");
@@ -3221,10 +3230,6 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         return builder.toString();
     }
 
-    private String clientDeviceAddress() {
-        return selectedAddress == null ? "unknown-device" : selectedAddress;
-    }
-
     private String selectedAddress;
 
     @Override
@@ -3285,6 +3290,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     @Override
     public void onDisconnected(String reason) {
         runOnUiThread(() -> {
+            currentIdentity = null;
             tftMzMixConnectionEpoch++;
             displayCapEpoch++;
             if (displayCapCommandInProgress) lightCommandInProgress = false;

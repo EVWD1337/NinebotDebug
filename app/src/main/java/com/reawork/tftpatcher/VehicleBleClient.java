@@ -1376,7 +1376,15 @@ final class VehicleBleClient {
         disconnect(reason, error, true);
     }
 
+    private Identity sessionIdentity;
+    private PairingAttempt pairing;
+
     private synchronized void disconnect(String reason, Throwable error, boolean notifyListener) {
+        sessionIdentity = null;
+        if (pairing != null) {
+            pairing.result.completeExceptionally(error);
+            pairing = null;
+        }
         authenticated = false;
         otaInProgress = false;
         clearWriteInProgress();
@@ -1421,6 +1429,7 @@ final class VehicleBleClient {
                 throw new IllegalStateException("车辆未返回有效的 14 字节序列号");
             }
             Identity identity = new Identity(savedKey, authParameter.clone(), serialBytes.clone(), serial);
+            sessionIdentity = identity;
             listener.onIdentity(identity);
             return identity;
         });
@@ -1451,13 +1460,18 @@ final class VehicleBleClient {
         return precomm().thenCompose(this::pair);
     }
 
-    CompletableFuture<byte[]> pair(Identity identity) {
-        if (identity == null) {
+    synchronized CompletableFuture<byte[]> pair(Identity identity) {
+        if (identity == null || identity != sessionIdentity || gatt == null) {
             return failedPair("vehicle identity is unavailable");
         }
-        CompletableFuture<byte[]> chain = new CompletableFuture<>();
-            scheduler.execute(() -> {
-                byte[] secret = NinebotEncryption2.randomBytes(32);
+        if (pairing != null && !pairing.result.isDone()) {
+            return failedPair("已有配对正在进行");
+        }
+        PairingAttempt attempt = new PairingAttempt(NinebotEncryption2.randomBytes(32));
+        pairing = attempt;
+        CompletableFuture<byte[]> chain = attempt.result;
+        scheduler.execute(() -> runPairingStep(attempt, () -> {
+                byte[] secret = attempt.secret;
                 try {
                     encryption.establish(Arrays.copyOfRange(secret, 0, 16), identity.authParameter);
                     counter = 2;
@@ -1471,7 +1485,7 @@ final class VehicleBleClient {
                 final int[] index = {0};
                 sendAuth[0] = () -> {
                     if (index[0] >= 3) {
-                        sendPairingRequest(identity, secret, chain);
+                        sendPairingRequest(identity, attempt);
                         return;
                     }
                     try {
@@ -1484,19 +1498,27 @@ final class VehicleBleClient {
                         return;
                     }
                     index[0]++;
-                    scheduler.schedule(sendAuth[0], 510, TimeUnit.MILLISECONDS);
+                    scheduler.schedule(() -> runPairingStep(attempt, sendAuth[0]), 510, TimeUnit.MILLISECONDS);
                 };
                 listener.onStatus("正在准备临时配对…");
                 sendAuth[0].run();
-            });
+        }));
         return chain;
     }
 
-    private void sendPairingRequest(
-            Identity identity,
-            byte[] secret,
-            CompletableFuture<byte[]> chain
-    ) {
+    // Serialize each delayed step with disconnect so it cannot run on a replacement GATT.
+    private synchronized void runPairingStep(PairingAttempt attempt, Runnable step) {
+        if (pairing != attempt || attempt.result.isDone()) return;
+        try {
+            step.run();
+        } catch (RuntimeException error) {
+            attempt.result.completeExceptionally(error);
+        }
+    }
+
+    private void sendPairingRequest(Identity identity, PairingAttempt attempt) {
+        byte[] secret = attempt.secret;
+        CompletableFuture<byte[]> chain = attempt.result;
         try {
             encryption.establishPairing(identity.authParameter);
             receiveBuffer.reset();
@@ -1532,17 +1554,9 @@ final class VehicleBleClient {
             try {
                 encryption.establish(Arrays.copyOfRange(secret, 0, 16), identity.authParameter);
                 receiveBuffer.reset();
-                authenticate(identity.serialBytes).whenComplete((unused, authError) -> {
-                    if (authError != null) {
-                        chain.completeExceptionally(authError);
-                    } else {
-                        chain.complete(Arrays.copyOfRange(secret, 0, 16));
-                    }
-                });
+                authenticate(identity.serialBytes).whenComplete(attempt::finishAuthentication);
             } catch (Exception exception) {
                 chain.completeExceptionally(exception);
-            } finally {
-                Arrays.fill(secret, (byte) 0);
             }
         });
         try {

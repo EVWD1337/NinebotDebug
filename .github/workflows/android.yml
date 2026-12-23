@@ -28,6 +28,12 @@ jobs:
             app/src/test/java/com/reawork/tftpatcher/F90mDisOtaSelfTest.java
           java -cp "$RUNNER_TEMP/f90m" com.reawork.tftpatcher.F90mDisOtaSelfTest
 
+      - name: Check asynchronous BLE pairing key cleanup
+        run: |
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/ble-key" -sourcepath app/src/main/java \
+            app/src/test/java/com/reawork/tftpatcher/PairingAttemptSelfTest.java
+          java -cp "$RUNNER_TEMP/ble-key" com.reawork.tftpatcher.PairingAttemptSelfTest
+
       - name: Build debug APK
         run: ./gradlew assembleDebug --no-daemon
 
