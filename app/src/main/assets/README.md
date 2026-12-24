@@ -176,6 +176,39 @@ FZ330 profile reuses this payload instead of bundling a duplicate file. It is
 available as a stock TFT restore; it has not been tested by flashing an FZ330.
 FZ330 has no voltage-display or MZMIX2024 lighting image.
 
+The `Fz1 60` profile is selected automatically for vehicle code `26DA`.
+Its DIS stock image is the user-supplied official OTA package from
+issue #213 (unmodified `blueEncrypt`, `RAW 24D03VCU`, internal version
+`15.17.7831((Release-24D03VCU_VCU)f3a5f83e)`):
+
+```text
+FZ1_60_DIS_0F11_stock.bin (386120 bytes)
+  Source: FZ1_60_DIS_Z0GECLB26AGC8057_0F11.bin
+  SHA-256: 0119bf56ab65d46d0188e8b554dfb50e27a369e93326cf4f43dd838320483481
+
+FZ1_60_DIS_0F11_speed.bin (386120 bytes)
+  Derived from the stock image above
+  SHA-256: 28f8547eb0270684c2c4d18653716a18ab739a8355b2d989ef15dac56a7d4ab1
+```
+
+`FZ1_60_DIS_0F11_speed.bin` is DIS-only and applies three code patches plus the
+container CRC: at payload offset `0x94b4`, `ble.w -> b.w`
+(`40 f3 e0 80 -> 00 f0 e0 b8`) bypasses the 25.999 km/h display branch; at
+payload offset `0x9580`, `str r2,[r4] -> str r3,[r4]` (`22 60 -> 23 60`) stores
+the actual speed instead of the configured limit; at payload offset `0x99a4`,
+`bgt.w -> NOP` (`00 f3 60 83 -> 00 bf 00 bf`) removes the 400W upper clamp in
+external signal 0x00. The speed pair matches the same display-speed path used
+by the MZMIX2024 / FZ330 / Fz3 110 DIS speed firmwares. The
+`config[4]!=0` paths (`0x9fdc`, `0xa04c`) and register `0xbd` handler remain
+unchanged. It updates the `RAW 24D03VCU` image CRC-32
+(`0x0df91823 -> 0xb8121de2`) and has been verified on an Fz1 60 (`26DA`)
+vehicle.
+
+The supplied Fz1 60 TFT v341 image is byte-for-byte identical to
+`TFT_Z019CYX25E8C8297_v341_blueEncrypt.bin` and reuses that shared asset.
+No TFT modification is required for the Fz1 60 display unlock; stock TFT
+recovery has not completed final on-vehicle verification.
+
 The `Fz3 110` profile is selected automatically for vehicle code `36DB`.
 Its DIS pair is based on the official cloud OTA image v14.1.11 (`RAW 24X03`,
 internal build `15.15.6353`):
