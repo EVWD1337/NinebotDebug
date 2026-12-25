@@ -48,6 +48,8 @@ app/src/main/assets/*.bin
 !app/src/main/assets/F90M_DIS_v2_5_11_stock.bin
 !app/src/main/assets/FZ3_110_DIS_v14_1_11_stock.bin
 !app/src/main/assets/FZ3_110_DIS_v14_1_11_speed.bin
+!app/src/main/assets/FZMIX_2025_DIS_0D07_stock.bin
+!app/src/main/assets/FZMIX_2025_DIS_0D07_speed.bin
 !app/src/main/assets/TFT_Z019CYX25E8C8297_v341_practical_v19_4_blueEncrypt.bin
 !app/src/main/assets/VZMIX_DIS_v3_2_7_stock.bin
 !app/src/main/assets/VZMIX_DIS_v3_2_7_speed.bin
