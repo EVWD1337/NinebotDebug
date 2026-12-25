@@ -196,6 +196,38 @@ verified on a `36DB` vehicle. Fz3 110 cloud TFT v607 is byte-for-byte identical
 to `MZ3_30_TFT_v607_stock.bin` and reuses that shared asset without duplicating
 it. Fz3 110 has no voltage-display or MZMIX2024 lighting image.
 
+The `FzMIX 2025` profile is selected automatically for vehicle code `2TDA`.
+Its DIS stock image is the user-supplied official OTA downgrade package from
+issue #234 (unmodified `blueEncrypt`, `RAW FZMIXVCU`, internal version
+`13.7.6091((Release-FzMix_VCU)7bf6bee5)`):
+
+```text
+FZMIX_2025_DIS_0D07_stock.bin (426264 bytes)
+  Source: DIS/0D07.bin (Z09ZDV825DMB1778, issue #234)
+  SHA-256: d278d3487dace91d2aafc3767dc2a85c7462a5fcb78cbe2235c585945c223960
+
+FZMIX_2025_DIS_0D07_speed.bin (426264 bytes)
+  Derived from the stock image above
+  SHA-256: fa936fa68c8c5959765648d5ef75e9f3145c75e9a6dfba2b9dd63fa8aaf0b2af
+```
+
+`FZMIX_2025_DIS_0D07_speed.bin` is DIS-only and applies two code patches plus
+the container CRC-32 (strictly 8 plaintext diff bytes): at payload offset
+`0x004714`, `ble.w -> b.w` (`40 f3 df 80 -> 00 f0 df b8`) bypasses the
+25.999 km/h display clamp; at payload offset `0x0047e6`,
+`str r2,[r4] -> str r3,[r4]` (`22 60 -> 23 60`) writes the actual speed instead
+of the configured limit in the `config[4] != 0` branch. The external power
+signal `0x00` path (`0x004bb0..0x004bee`) has no 400W clamp, matching
+MZMIX2024. It updates the `RAW FZMIXVCU` image CRC-32
+(`0x84650051 -> 0x913a7f4b`) and has been verified on a `2TDA` vehicle
+(downgraded from stock DIS `0D09`).
+
+The supplied FzMIX 2025 TFT v341 (`0155.bin`) image is byte-for-byte identical
+to `TFT_Z019CYX25E8C8297_v341_blueEncrypt.bin` and reuses that shared asset
+without duplicating it. No TFT modification is required for the FzMIX 2025
+speed display unlock; stock TFT recovery has not been verified by flashing an
+FzMIX 2025. FzMIX 2025 has no voltage-display or MZMIX2024 lighting image.
+
 The `Cz90` profile is selected automatically for vehicle code `0MDA`.
 Its two DIS assets are unchanged copies of the files supplied by LINGSHINs
 (https://github.com/LINGSHINs/cz90ninebotdebug):

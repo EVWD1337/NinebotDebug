@@ -37,6 +37,7 @@ public final class VehicleModelCatalog {
         add("N9DP", "Fz110");
         add("36DC", "FZ330");
         add("36DB", "Fz3 110");
+        add("2TDA", "FzMIX 2025");
         add("3QDB", "Fz5 110");
         add("4LDA", "Mz3 30");
         add("4LDB", "Mz3 30闪骑");

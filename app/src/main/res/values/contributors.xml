@@ -13,6 +13,8 @@
         <item>YuTong-dev</item>
         <item>老杨不喝汤</item>
         <item>春知寒</item>
+        <item>Trymeagain</item>
+        <item>dayhi</item>
     </string-array>
     <string-array name="contributors_roles">
         <item>固件测试</item>
@@ -27,5 +29,7 @@
         <item>Fz3 110 车型适配与 DIS v14.1.11 固件</item>
         <item>MZMIX2024 灯效固件 v14（新增设置功能）</item>
         <item>F2z 110 Max 灯效固件整理与适配</item>
+        <item>固件提供（FzMIX 2025）</item>
+        <item>FzMIX 2025 车型适配与实车验证</item>
     </string-array>
 </resources>
