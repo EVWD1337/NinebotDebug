@@ -11,6 +11,10 @@ public final class F90mDisOtaSelfTest {
     private static final String F90M_SPEED_ASSET = "F90M_DIS_v2_5_11_speed.bin";
     private static final String F90M_SPEED_SHA256 =
             "a55c25797249abb41282b1095c1d096d46562d8d8e8e663c3e4d99c56ea9a12c";
+    private static final String F90M_POWER_ASSET =
+            "F90M_DIS_v2_5_11_speed_power_km.bin";
+    private static final String F90M_POWER_SHA256 =
+            "72ec54243ddf0696bb0e621baaa327e1763a64e6cbdd0ff893acea684e509724";
     private static final String F90M_STOCK_ASSET = "F90M_DIS_v2_5_11_stock.bin";
     private static final String F90M_STOCK_SHA256 =
             "f81b55eac73154d1d172dd04fd499adad5d2af99d95bb5639476117db5721e17";
@@ -38,9 +42,11 @@ public final class F90mDisOtaSelfTest {
 
         Path assets = assetsDir(args);
         byte[] speedEnc = checkAsset(assets, F90M_SPEED_ASSET, F90M_DIS_SIZE, F90M_SPEED_SHA256);
+        byte[] powerEnc = checkAsset(assets, F90M_POWER_ASSET, F90M_DIS_SIZE, F90M_POWER_SHA256);
         byte[] stockEnc = checkAsset(assets, F90M_STOCK_ASSET, F90M_DIS_SIZE, F90M_STOCK_SHA256);
 
         verifyFraming("speed", speedEnc);
+        verifyFraming("power", powerEnc);
         verifyFraming("stock", stockEnc);
 
         System.out.println("F90mDisOtaSelfTest PASS (" + assertions + " assertions)");

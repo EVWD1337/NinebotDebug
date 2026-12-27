@@ -208,6 +208,13 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     private static final String F90M_DIS_SPEED_SHA256 =
             "a55c25797249abb41282b1095c1d096d46562d8d8e8e663c3e4d99c56ea9a12c";
     private static final int F90M_DIS_SIZE = 103688;
+    private static final String F90M_DIS_POWER_ASSET =
+            "F90M_DIS_v2_5_11_speed_power_km.bin";
+    private static final String F90M_DIS_POWER_SHA256 =
+            "72ec54243ddf0696bb0e621baaa327e1763a64e6cbdd0ff893acea684e509724";
+    private static final int F90M_DIS_POWER_SIZE = 103688;
+    private static final String F90M_DIS_POWER_NOTICE =
+            "仅经过 F90 实车测试，其他型号未测试；刷机有风险，请确认仪表型号并保留原厂恢复固件。";
     private static final String VZMIX_DIS_STOCK_ASSET = "VZMIX_DIS_v3_2_7_stock.bin";
     private static final String VZMIX_DIS_STOCK_SHA256 =
             "c6fec3c61b19a26b4b8e0c13e858a9d1d9ef21780ac816309944a8869b08734c";
@@ -272,6 +279,8 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     private Button disNzMixBoostButton;
     private Button tftMz3EggButton;
     private Button disF2zRescueButton;
+    private Button disF90mPowerButton;
+    private TextView disF90mPowerNotice;
     private TextView thirdPartyNoticeView;
     private Button tftStockButton;
     private Button tftMzMixMenuButton;
@@ -610,6 +619,16 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         disF2zRescueButton.setVisibility(View.GONE);
         disF2zRescueButton.setOnClickListener(v -> confirmF2zRescueOta());
         addOperation(advanced, disF2zRescueButton, 0);
+        disF90mPowerButton = createOperationButton(
+                "DIS · F90M / Fz110 / 老款 FZMix\n实时功率版"
+        );
+        disF90mPowerButton.setVisibility(View.GONE);
+        disF90mPowerButton.setOnClickListener(v -> confirmF90mPowerOta());
+        addOperation(advanced, disF90mPowerButton, 0);
+        disF90mPowerNotice = AppUi.text(this, F90M_DIS_POWER_NOTICE, 12, AppUi.ACCENT);
+        disF90mPowerNotice.setPadding(dp(16), 0, dp(16), dp(10));
+        disF90mPowerNotice.setVisibility(View.GONE);
+        advanced.addView(disF90mPowerNotice);
         thirdPartyNoticeView = AppUi.text(this, "第三方提供", 11, AppUi.MUTED);
         thirdPartyNoticeView.setPadding(dp(16), 0, dp(16), dp(6));
         thirdPartyNoticeView.setVisibility(View.GONE);
@@ -967,6 +986,22 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
                             && client.isAuthenticated()
                             && !otaInProgress
                             && !lightCommandInProgress
+            );
+        }
+        if (disF90mPowerButton != null) {
+            disF90mPowerButton.setVisibility(
+                    isF90mProfile() ? View.VISIBLE : View.GONE
+            );
+            disF90mPowerButton.setEnabled(
+                    isF90mProfile()
+                            && client.isAuthenticated()
+                            && !otaInProgress
+                            && !lightCommandInProgress
+            );
+        }
+        if (disF90mPowerNotice != null) {
+            disF90mPowerNotice.setVisibility(
+                    isF90mProfile() ? View.VISIBLE : View.GONE
             );
         }
         if (disMz3ToggleButton != null) {
@@ -2132,6 +2167,44 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
                                         F2Z_110_DIS_RESCUE_SHA256,
                                         "F2Z救砖固件",
                                         F2Z_110_DIS_ENCRYPTED_SIZE
+                                )
+                        )
+                )
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void confirmF90mPowerOta() {
+        if (!isF90mProfile()) {
+            status("实时功率版固件仅用于 F90M / Fz110 / 老款 FZMix 的 DIS V2.5.11 仪表。");
+            return;
+        }
+        if (!client.isAuthenticated()) {
+            status("请先完成车辆认证。");
+            return;
+        }
+        if (otaInProgress) {
+            status("已有固件操作正在执行。");
+            return;
+        }
+        String message = "目标：DIS 仪表控制器（F90M / Fz110 / 老款 FZMix，V2.5.11）\n\n"
+                + "实时功率版基于 speed 固件修改：车速不为 0 时用 5 位数码管显示实时电机功率，"
+                + "停车 1 秒后恢复原厂续航显示；正常画面沿用原厂逻辑。\n\n"
+                + "仅经过与 F90M 同仪表的 F90 实车测试，其他型号未测试。\n"
+                + "刷机有风险，请确认仪表型号并保留原厂恢复固件。\n\n"
+                + "写入期间保持车辆上电，不要锁车或断开蓝牙。";
+        new AppDialog.Builder(this)
+                .setTitle("确认写入实时功率版固件")
+                .setMessage(message)
+                .setPositiveButton(
+                        "继续",
+                        (dialog, which) -> showFinalFirmwareConfirmation(
+                                "DIS 仪表控制器",
+                                () -> loadAndStartDisOta(
+                                        F90M_DIS_POWER_ASSET,
+                                        F90M_DIS_POWER_SHA256,
+                                        "F90M DIS V2.5.11 实时功率版固件",
+                                        F90M_DIS_POWER_SIZE
                                 )
                         )
                 )
@@ -3379,6 +3452,15 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
                         && !otaInProgress
                         && !lightCommandInProgress
         );
+        if (disF90mPowerButton != null) {
+            disF90mPowerButton.setEnabled(
+                    connected
+                            && client.isAuthenticated()
+                            && isF90mProfile()
+                            && !otaInProgress
+                            && !lightCommandInProgress
+            );
+        }
         if (disMz3ToggleButton != null) {
             disMz3ToggleButton.setEnabled(
                     connected
@@ -3437,6 +3519,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
             disStockButton.setEnabled(false);
             disSpeedButton.setEnabled(false);
             disF2zRescueButton.setEnabled(false);
+            if (disF90mPowerButton != null) {
+                disF90mPowerButton.setEnabled(false);
+            }
             if (disMz3ToggleButton != null) {
                 disMz3ToggleButton.setEnabled(false);
             }
