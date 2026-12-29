@@ -30,10 +30,13 @@ IAP 写入、固件回滚和常用诊断功能。
 - 扫描到 `4LDA` / `4LDB` 车辆后自动切换到 `MZ3 30` 方案，仍可手动选择其它方案。
 - 扫描到 `2PDE` 后自动切换到 `MZ MIX 25`。
 - 扫描到 `1RDA` / `1RDF` 后自动切换到 `Mmax2 110P`。
+- 扫描到 `0MDA` 后自动切换到 `Cz90`。
 - V1 使用原电压源 `0xB1`；V2 使用与保护板一致的 `0x33` 电压源。
 - 新增只修改速度显示的 `DIS_WMDLB25FKA0960_v601_speed.bin`。
 - 原 F2z v865 DIS 固件修正为 `F2z 110`。
 - 新增 `F2z 110 Max` DIS 2401 原厂与显示解锁固件。
+- 新增 `Cz90` 固件方案：扫描到 `0MDA` 自动切换，支持 DIS 原厂/速度解锁
+  与 TFT 原厂写入（将抓取到的固件放入 `assets/` 后启用）。
 
 车型表位于：
 
@@ -73,6 +76,7 @@ Mmax2 110P -> Mmax2 110P v6.4.1
 MZ MIX 25 -> MZ MIX 25 v3.1.5
 F2z 110 -> F2z 110 v865
 F2z 110 Max -> F2z 110 Max v2401
+Cz90 -> Cz90（DIS/TFT，固件需自行放入 assets）
 ```
 
 选择 `F2z 110` 后，“仅写入速度解锁”使用实车验证的
@@ -83,6 +87,19 @@ F2z 110 Max -> F2z 110 Max v2401
 `F2Z_110MAX_DIS_2401_speed.bin`；“恢复原厂固件”使用
 `F2Z_110MAX_DIS_2401_stock.bin`。当前没有该型号的 TFT 和救砖资产，
 对应按钮会显示“暂无固件”。
+
+选择 `Cz90`（`0MDA`）后，内置写入会读取以下文件；缺失时对应按钮显示
+“暂无固件”：
+
+```text
+CZ90_DIS_stock.bin   DIS 原厂
+CZ90_DIS_speed.bin   DIS 速度解锁
+CZ90_TFT_stock.bin   TFT 原厂
+```
+
+首次放入固件时校验值常量可留空，写入日志会打印实际 `size` 与 `sha256`；
+建议把结果回填到 `VehicleHandshakeActivity.java` 的 `CZ90_*_SHA256` 与
+`CZ90_*_ENCRYPTED_SIZE`，以恢复强校验。
 
 固件内定义：
 

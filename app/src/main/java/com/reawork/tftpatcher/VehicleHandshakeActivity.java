@@ -70,6 +70,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     private static final String FIRMWARE_MZMIX25 = "MZ MIX 25";
     private static final String FIRMWARE_F2Z_110 = "F2z 110";
     private static final String FIRMWARE_F2Z_110MAX = "F2z 110 Max";
+    private static final String FIRMWARE_CZ90 = "Cz90";
     private static final String DIS_STOCK_ASSET =
             "DIS_WMDLB25FKA0960_v601_blueEncrypt.bin";
     private static final String DIS_STOCK_SHA256 =
@@ -157,6 +158,21 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     private static final String F2Z_110MAX_DIS_2401_SPEED_SHA256 =
             "30f8b20f906e0fbe3b8988970099cb7aa4873ebe4c53358f57671ee8e0fb37e0";
     private static final int F2Z_110MAX_DIS_2401_ENCRYPTED_SIZE = 423320;
+    // Cz90：把抓取到的固件按下列文件名放入 app/src/main/assets/ 即可启用内置写入。
+    // 留空 SHA-256 / 0 字节时会在写入前打印实际值，便于首次回填；回填后恢复强校验。
+    private static final String CZ90_DIS_STOCK_ASSET =
+            "CZ90_DIS_stock.bin";
+    private static final String CZ90_DIS_STOCK_SHA256 = "";
+    private static final String CZ90_DIS_SPEED_ASSET =
+            "CZ90_DIS_speed.bin";
+    private static final String CZ90_DIS_SPEED_SHA256 = "";
+    private static final int CZ90_DIS_STOCK_ENCRYPTED_SIZE = 0;
+    private static final int CZ90_DIS_SPEED_ENCRYPTED_SIZE = 0;
+    private static final String CZ90_TFT_STOCK_ASSET =
+            "CZ90_TFT_stock.bin";
+    private static final String CZ90_TFT_STOCK_SHA256 =
+            "65973f1858607d63f0a0f2e98580fcb1f835e1afc5280c5bcfcae788775acfc1";
+    private static final int CZ90_TFT_ENCRYPTED_SIZE = 1791552;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable finishScanRunnable = this::finishScan;
@@ -1362,7 +1378,8 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
                 FIRMWARE_MMAX2_110P,
                 FIRMWARE_MZMIX25,
                 FIRMWARE_F2Z_110,
-                FIRMWARE_F2Z_110MAX
+                FIRMWARE_F2Z_110MAX,
+                FIRMWARE_CZ90
         };
         for (String profile : profiles) {
             boolean selected = profile.equals(selectedFirmware);
@@ -1466,7 +1483,8 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
 
     private void updateFirmwareSelector() {
         boolean voltageVariant = isMzMixProfile();
-        boolean hasDis = hasDisFirmwareForSelection();
+        boolean hasDisStock = hasDisStockFirmwareForSelection();
+        boolean hasDisSpeed = hasDisSpeedFirmwareForSelection();
         boolean v2 = FIRMWARE_MZMIX_V2.equals(selectedFirmware);
         String profile = v2 ? "未测试固件" : "时间电压 V1";
         String operationProfile = operationProfileLabel();
@@ -1485,12 +1503,12 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         }
         if (disSpeedButton != null) {
             disSpeedButton.setVisibility(View.VISIBLE);
-            disSpeedButton.setText(hasDis
+            disSpeedButton.setText(hasDisSpeed
                     ? "DIS · " + operationProfile + "\n仅写入速度解锁"
                     : "DIS · 仪表控制器\n暂无固件");
             disSpeedButton.setEnabled(
                     client.isAuthenticated()
-                            && hasDis
+                            && hasDisSpeed
                             && !otaInProgress
                             && !lightCommandInProgress
             );
@@ -1507,7 +1525,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
             );
         }
         if (disStockButton != null) {
-            disStockButton.setText(hasDis
+            disStockButton.setText(hasDisStock
                     ? "DIS · " + operationProfile + "\n恢复原厂固件"
                     : "DIS · 仪表控制器\n暂无固件");
         }
@@ -1519,7 +1537,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         boolean hasTft = hasTftFirmwareForSelection();
         if (tftStockButton != null) {
             tftStockButton.setText(hasTft
-                    ? isF2z110Profile()
+                    ? isCz90Profile()
+                    ? "TFT · 彩屏仪表\n恢复原厂固件"
+                    : isF2z110Profile()
                     ? "TFT · 彩屏仪表\n写入临时固件 · v342"
                     : "TFT · 彩屏仪表\n恢复原厂固件 · v341"
                     : "TFT · 彩屏仪表\n暂无固件");
@@ -1558,6 +1578,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     }
 
     private String operationProfileLabel() {
+        if (isCz90Profile()) {
+            return "Cz90";
+        }
         if (isMmax2Profile()) {
             return "Mmax2 110P v6.4.1";
         }
@@ -1577,6 +1600,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     }
 
     private String stockAssetForSelection() {
+        if (isCz90Profile()) {
+            return CZ90_DIS_STOCK_ASSET;
+        }
         if (isMz3Profile()) {
             return MZ3_30_ORIGINAL_ASSET;
         }
@@ -1599,6 +1625,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     }
 
     private String stockSha256ForSelection() {
+        if (isCz90Profile()) {
+            return CZ90_DIS_STOCK_SHA256;
+        }
         if (isMz3Profile()) {
             return MZ3_30_ORIGINAL_SHA256;
         }
@@ -1621,6 +1650,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     }
 
     private String speedAssetForSelection() {
+        if (isCz90Profile()) {
+            return CZ90_DIS_SPEED_ASSET;
+        }
         if (isMz3Profile()) {
             return MZ3_30_SPEED_ASSET;
         }
@@ -1643,6 +1675,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     }
 
     private String speedSha256ForSelection() {
+        if (isCz90Profile()) {
+            return CZ90_DIS_SPEED_SHA256;
+        }
         if (isMz3Profile()) {
             return MZ3_30_SPEED_SHA256;
         }
@@ -1664,7 +1699,12 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         throw new IllegalStateException("不支持的固件型号：" + selectedFirmware);
     }
 
-    private int disEncryptedSizeForSelection() {
+    private int disEncryptedSizeForSelection(boolean stock) {
+        if (isCz90Profile()) {
+            return stock
+                    ? CZ90_DIS_STOCK_ENCRYPTED_SIZE
+                    : CZ90_DIS_SPEED_ENCRYPTED_SIZE;
+        }
         if (isMz3Profile()) {
             return MZ3_30_ENCRYPTED_SIZE;
         }
@@ -1719,6 +1759,10 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
                 || FIRMWARE_MZMIX_V2.equals(selectedFirmware);
     }
 
+    private boolean isCz90Profile() {
+        return FIRMWARE_CZ90.equals(selectedFirmware);
+    }
+
     private boolean isMz3Profile() {
         return FIRMWARE_MZ3_30.equals(selectedFirmware);
     }
@@ -1748,14 +1792,33 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     }
 
     private boolean hasTftFirmwareForSelection() {
+        if (isCz90Profile()) {
+            return hasAsset(CZ90_TFT_STOCK_ASSET);
+        }
         return isMzMixProfile() || isF2z110Profile();
     }
 
-    private boolean hasDisFirmwareForSelection() {
-        return true;
+    private boolean hasDisStockFirmwareForSelection() {
+        return !isCz90Profile() || hasAsset(CZ90_DIS_STOCK_ASSET);
+    }
+
+    private boolean hasDisSpeedFirmwareForSelection() {
+        return !isCz90Profile() || hasAsset(CZ90_DIS_SPEED_ASSET);
+    }
+
+    private boolean hasAsset(String name) {
+        try {
+            getAssets().open(name).close();
+            return true;
+        } catch (IOException ignored) {
+            return false;
+        }
     }
 
     private String tftAssetForSelection() {
+        if (isCz90Profile()) {
+            return CZ90_TFT_STOCK_ASSET;
+        }
         if (isF2z110Profile()) {
             return F2Z_110_TFT_ASSET;
         }
@@ -1766,6 +1829,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     }
 
     private String tftSha256ForSelection() {
+        if (isCz90Profile()) {
+            return CZ90_TFT_STOCK_SHA256;
+        }
         if (isF2z110Profile()) {
             return F2Z_110_TFT_SHA256;
         }
@@ -1776,6 +1842,9 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     }
 
     private int tftEncryptedSizeForSelection() {
+        if (isCz90Profile()) {
+            return CZ90_TFT_ENCRYPTED_SIZE;
+        }
         if (isF2z110Profile()) {
             return F2Z_110_TFT_ENCRYPTED_SIZE;
         }
@@ -1937,6 +2006,8 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
             targetProfile = FIRMWARE_MMAX2_110P;
         } else if ("0KDK".equals(code)) {
             targetProfile = FIRMWARE_F2Z_110;
+        } else if ("0MDA".equals(code)) {
+            targetProfile = FIRMWARE_CZ90;
         }
         if (targetProfile != null && !targetProfile.equals(selectedFirmware)) {
             selectedFirmware = targetProfile;
@@ -2213,8 +2284,8 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     }
 
     private void confirmDisStockOta() {
-        if (!hasDisFirmwareForSelection()) {
-            status("当前固件型号暂无 DIS 固件。");
+        if (!hasDisStockFirmwareForSelection()) {
+            status("当前固件型号暂无 DIS 原厂固件。");
             return;
         }
         if (!client.isAuthenticated()) {
@@ -2278,8 +2349,8 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     }
 
     private void confirmDisSpeedOta() {
-        if (!hasDisFirmwareForSelection()) {
-            status("当前固件型号暂无 DIS 固件。");
+        if (!hasDisSpeedFirmwareForSelection()) {
+            status("当前固件型号暂无 DIS 速度解锁固件。");
             return;
         }
         if (!client.isAuthenticated()) {
@@ -2305,7 +2376,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
                                         speedAssetForSelection(),
                                         speedSha256ForSelection(),
                                         selectedFirmware + " 速度解锁固件",
-                                        disEncryptedSizeForSelection()
+                                        disEncryptedSizeForSelection(false)
                                 )
                         )
                 )
@@ -2363,7 +2434,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
                 asset,
                 expectedSha256,
                 kind,
-                disEncryptedSizeForSelection()
+                disEncryptedSizeForSelection(stock)
         );
     }
 
@@ -2380,14 +2451,22 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         new Thread(() -> {
             try {
                 byte[] firmware = readAsset(asset);
-                if (firmware.length != expectedSize) {
+                if (expectedSize > 0 && firmware.length != expectedSize) {
                     throw new SecurityException("内置 DIS 固件大小不正确");
                 }
                 String sha256 = toHex(
                         MessageDigest.getInstance("SHA-256").digest(firmware)
                 );
-                if (!expectedSha256.equalsIgnoreCase(sha256)) {
+                if (!expectedSha256.isEmpty()
+                        && !expectedSha256.equalsIgnoreCase(sha256)) {
                     throw new SecurityException("内置 DIS 固件 SHA-256 不匹配");
+                }
+                if (expectedSha256.isEmpty()) {
+                    runOnUiThread(() -> reportView.append(
+                            "\n[DIS OTA] 未固定校验值：size=" + firmware.length
+                                    + " sha256=" + sha256
+                                    + "（抓取固件后请回填常量）"
+                    ));
                 }
                 runOnUiThread(() -> startDisOta(firmware, kind));
             } catch (Exception error) {
@@ -2752,14 +2831,22 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         new Thread(() -> {
             try {
                 byte[] firmware = readAsset(asset);
-                if (firmware.length != expectedSize) {
+                if (expectedSize > 0 && firmware.length != expectedSize) {
                     throw new SecurityException("内置 TFT 固件大小不正确");
                 }
                 String sha256 = toHex(
                         MessageDigest.getInstance("SHA-256").digest(firmware)
                 );
-                if (!expectedSha256.equalsIgnoreCase(sha256)) {
+                if (!expectedSha256.isEmpty()
+                        && !expectedSha256.equalsIgnoreCase(sha256)) {
                     throw new SecurityException("内置 TFT 固件 SHA-256 不匹配");
+                }
+                if (expectedSha256.isEmpty()) {
+                    runOnUiThread(() -> reportView.append(
+                            "\n[TFT OTA] 未固定校验值：size=" + firmware.length
+                                    + " sha256=" + sha256
+                                    + "（抓取固件后请回填常量）"
+                    ));
                 }
                 runOnUiThread(() -> startTftOta(firmware, kind));
             } catch (Exception error) {
@@ -2956,14 +3043,14 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
         disStockButton.setEnabled(
                 connected
                         && client.isAuthenticated()
-                        && hasDisFirmwareForSelection()
+                        && hasDisStockFirmwareForSelection()
                         && !otaInProgress
                         && !lightCommandInProgress
         );
         disSpeedButton.setEnabled(
                 connected
                         && client.isAuthenticated()
-                        && hasDisFirmwareForSelection()
+                        && hasDisSpeedFirmwareForSelection()
                         && !otaInProgress
                         && !lightCommandInProgress
         );
