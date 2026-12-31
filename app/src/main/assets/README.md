@@ -249,21 +249,27 @@ F90M_DIS_v2_5_11_speed.bin (103688 bytes)
   Source: F90M_DIS_V2_5_11.bin
   SHA-256: a55c25797249abb41282b1095c1d096d46562d8d8e8e663c3e4d99c56ea9a12c
 
-F90M_DIS_v2_5_11_speed_power_km.bin (103688 bytes)
-  Source: modified from F90M_DIS_v2_5_11_speed.bin (real-time power display)
-  SHA-256: 72ec54243ddf0696bb0e621baaa327e1763a64e6cbdd0ff893acea684e509724
+F90M_DIS_v2_5_11_speed_power_km.bin (104144 bytes, v9)
+  Source: modified from F90M_DIS_v2_5_11_speed.bin (real-time power display;
+          v9 moves all hook code out of the .data source region)
+  SHA-256: 0439174f95eb1185069886b45414d396f0d264f7b8d0c57d1c84c57fe8b2048f
 ```
 
 The speed image passed container checksum validation. On-vehicle validation
 of both images is pending.
 
-The real-time power image changes only dashboard display logic: it uses the
-five-digit range display for live motor power when the vehicle is moving and
-the stock display currently shows remaining range, then returns to stock
-display after one second stopped or when stock switches away from range.
-It was validated on an F90 using the same dashboard; F90M, Fz110, older
-FZMix and other models were not individually on-vehicle tested. Flashing
-carries risk; confirm the dashboard model and keep the stock recovery image.
+The v9 real-time power image changes only dashboard display logic: it uses the
+five-digit range display for live motor power. Mode A requires the stock range
+page and ready state; mode B ignores ready and only requires speed != 0. Hold
+left turn + hazard + upshift for 2 seconds to toggle modes (headlight must be
+manually on; the toggle is rejected if upshift actually changes gear). It
+returns to stock display after one second stopped or when mode A leaves the
+stock range page. v9 moves all hook code out of the .data source region, which
+fixes the v6-v8 corruption that broke cloud battery/ride reporting.
+v9 has not been on-vehicle tested; v6 was previously tested on an F90, while
+v7 and v8 were never flashed. F90M, Fz110, older FZMix and other models were
+not individually on-vehicle tested. Flashing carries risk; confirm the
+dashboard model and keep the stock recovery image.
 
 The `Fz110` vehicle (code `N9DP`) auto-selects this shared profile and
 reuses the two images above without duplicating them.

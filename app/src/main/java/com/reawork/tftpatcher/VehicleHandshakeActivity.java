@@ -211,10 +211,10 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
     private static final String F90M_DIS_POWER_ASSET =
             "F90M_DIS_v2_5_11_speed_power_km.bin";
     private static final String F90M_DIS_POWER_SHA256 =
-            "72ec54243ddf0696bb0e621baaa327e1763a64e6cbdd0ff893acea684e509724";
-    private static final int F90M_DIS_POWER_SIZE = 103688;
+            "0439174f95eb1185069886b45414d396f0d264f7b8d0c57d1c84c57fe8b2048f";
+    private static final int F90M_DIS_POWER_SIZE = 104144;
     private static final String F90M_DIS_POWER_NOTICE =
-            "仅经过 F90 实车测试，其他型号未测试；刷机有风险，请确认仪表型号并保留原厂恢复固件。";
+            "v9 修复了 v6-v8 导致云端电量/轨迹上报异常的问题；v9 尚未实车验证（此前 v6 曾实车测试，v7/v8 未上车），其他型号未测试；刷机有风险，请确认仪表型号并保留原厂恢复固件。";
     private static final String VZMIX_DIS_STOCK_ASSET = "VZMIX_DIS_v3_2_7_stock.bin";
     private static final String VZMIX_DIS_STOCK_SHA256 =
             "c6fec3c61b19a26b4b8e0c13e858a9d1d9ef21780ac816309944a8869b08734c";
@@ -2188,9 +2188,10 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
             return;
         }
         String message = "目标：DIS 仪表控制器（F90M / Fz110 / 老款 FZMix，V2.5.11）\n\n"
-                + "实时功率版基于 speed 固件修改：车速不为 0 时用 5 位数码管显示实时电机功率，"
-                + "停车 1 秒后恢复原厂续航显示；正常画面沿用原厂逻辑。\n\n"
-                + "仅经过与 F90M 同仪表的 F90 实车测试，其他型号未测试。\n"
+                + "实时功率版 v9 基于 speed 固件修改：车速不为 0 时用 5 位数码管显示实时电机功率，"
+                + "停车 1 秒后恢复原厂续航显示；模式 A/B 由左转+双闪+加档长按 2 秒切换"
+                + "（需大灯手动亮起，且加档未实际换挡）。\n\n"
+                + "v9 尚未实车验证；此前 v6 曾实车测试，v7/v8 未上车；其他型号未测试。\n"
                 + "刷机有风险，请确认仪表型号并保留原厂恢复固件。\n\n"
                 + "写入期间保持车辆上电，不要锁车或断开蓝牙。";
         new AppDialog.Builder(this)

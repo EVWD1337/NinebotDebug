@@ -14,11 +14,12 @@ public final class F90mDisOtaSelfTest {
     private static final String F90M_POWER_ASSET =
             "F90M_DIS_v2_5_11_speed_power_km.bin";
     private static final String F90M_POWER_SHA256 =
-            "72ec54243ddf0696bb0e621baaa327e1763a64e6cbdd0ff893acea684e509724";
+            "0439174f95eb1185069886b45414d396f0d264f7b8d0c57d1c84c57fe8b2048f";
     private static final String F90M_STOCK_ASSET = "F90M_DIS_v2_5_11_stock.bin";
     private static final String F90M_STOCK_SHA256 =
             "f81b55eac73154d1d172dd04fd499adad5d2af99d95bb5639476117db5721e17";
     private static final int F90M_DIS_SIZE = 103_688;
+    private static final int F90M_DIS_POWER_SIZE = 104_144;
 
     private static int assertions;
 
@@ -42,7 +43,7 @@ public final class F90mDisOtaSelfTest {
 
         Path assets = assetsDir(args);
         byte[] speedEnc = checkAsset(assets, F90M_SPEED_ASSET, F90M_DIS_SIZE, F90M_SPEED_SHA256);
-        byte[] powerEnc = checkAsset(assets, F90M_POWER_ASSET, F90M_DIS_SIZE, F90M_POWER_SHA256);
+        byte[] powerEnc = checkAsset(assets, F90M_POWER_ASSET, F90M_DIS_POWER_SIZE, F90M_POWER_SHA256);
         byte[] stockEnc = checkAsset(assets, F90M_STOCK_ASSET, F90M_DIS_SIZE, F90M_STOCK_SHA256);
 
         verifyFraming("speed", speedEnc);
@@ -60,12 +61,15 @@ public final class F90mDisOtaSelfTest {
 
             require(profile.locked && serial.locked && !other.locked, tag + " profile/serial lock MTU=" + mtu);
             require(!profile.fast && !serial.fast, tag + " F90M never enters 224B fast mode MTU=" + mtu);
-            require(profile.packetCount() == 811 && serial.packetCount() == 811, tag + " 811 packets");
+            int expectedPackets = (firmware.length + 127) / 128;
+            require(profile.packetCount() == expectedPackets && serial.packetCount() == expectedPackets,
+                    tag + " " + expectedPackets + " packets");
             require(packetDigest(profile).equals(packetDigest(serial)), tag + " profile vs serial identical framing");
             verifyStandard128Packets(tag, firmware, profile);
 
             require(other.fast == (mtu >= 240), tag + " non-F90M keeps MTU policy");
-            require(other.packetCount() == (mtu >= 240 ? 481 : 811), tag + " non-F90M packet count");
+            int expectedOtherPackets = other.fast ? expectedFastPackets(firmware.length) : expectedPackets;
+            require(other.packetCount() == expectedOtherPackets, tag + " non-F90M packet count");
             if (other.fast) {
                 verifyFast224Reassembly(tag, firmware, other);
             } else {
@@ -92,6 +96,16 @@ public final class F90mDisOtaSelfTest {
         }
         require(Arrays.equals(Arrays.copyOf(raw.toByteArray(), firmware.length), firmware),
                 tag + " std prefix reassembly exact");
+    }
+
+    private static int expectedFastPackets(int length) {
+        int count = 0;
+        for (int offset = 0; offset < length; ) {
+            count++;
+            int sectorRemaining = 4096 - (offset % 4096);
+            offset += Math.min(224, Math.min(sectorRemaining, length - offset));
+        }
+        return count;
     }
 
     private static void verifyFast224Reassembly(String tag, byte[] firmware, DisOtaPlan plan) {
