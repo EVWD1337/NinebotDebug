@@ -214,7 +214,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
             "0439174f95eb1185069886b45414d396f0d264f7b8d0c57d1c84c57fe8b2048f";
     private static final int F90M_DIS_POWER_SIZE = 104144;
     private static final String F90M_DIS_POWER_NOTICE =
-            "v9 修复了 v6-v8 把补丁代码放在 .data 源区、启动时覆盖 RAM 的问题；其与云端上报异常是否直接相关仍需实车验证。v9 尚未实车验证（此前 v6 曾实车测试，v7/v8 未上车），其他型号未测试；刷机有风险，请确认仪表型号并保留原厂恢复固件。";
+            "v9 修复了 v6-v8 把补丁代码放在 .data 源区、启动时覆盖 RAM 的问题；实车刷入 v9 后云端电池电量恢复，历史电量归零/停止更新的起始时间与刷入 v8 吻合；轨迹等其他云端数据、其他功能及型号仍需验证。刷机有风险，请确认仪表型号并保留原厂恢复固件。";
     private static final String VZMIX_DIS_STOCK_ASSET = "VZMIX_DIS_v3_2_7_stock.bin";
     private static final String VZMIX_DIS_STOCK_SHA256 =
             "c6fec3c61b19a26b4b8e0c13e858a9d1d9ef21780ac816309944a8869b08734c";
@@ -2191,7 +2191,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
                 + "实时功率版 v9 基于 speed 固件修改：车速不为 0 时用 5 位数码管显示实时电机功率，"
                 + "停车 1 秒后恢复原厂续航显示；模式 A/B 由左转+双闪+加档长按 2 秒切换"
                 + "（需大灯手动亮起，且加档未实际换挡）。\n\n"
-                + "v9 尚未实车验证；此前 v6 曾实车测试，v7/v8 未上车；其他型号未测试。\n"
+                + "v9 已实车验证云端电池电量恢复；其他功能、云端数据及型号仍需验证。\n"
                 + "刷机有风险，请确认仪表型号并保留原厂恢复固件。\n\n"
                 + "写入期间保持车辆上电，不要锁车或断开蓝牙。";
         new AppDialog.Builder(this)

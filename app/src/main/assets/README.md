@@ -267,9 +267,10 @@ returns to stock display after one second stopped or when mode A leaves the
 stock range page. v9 moves all hook code out of the .data source region, eliminating
 the v6-v8 RAM corruption risk; whether that corruption directly caused
 the reported cloud battery/ride anomalies still needs on-vehicle validation.
-v9 has not been on-vehicle tested; v6 was previously tested on an F90, while
-v7 and v8 were never flashed. F90M, Fz110, older FZMix and other models were
-not individually on-vehicle tested. Flashing carries risk; confirm the
+v9 has been on-vehicle tested: after flashing the dashboard, cloud battery
+SOC reporting returned to normal; the earlier zero/stale battery history began
+when v8 was flashed. Other functions, cloud data (including ride tracks), and
+other models still need validation. Flashing carries risk; confirm the
 dashboard model and keep the stock recovery image.
 
 The `Fz110` vehicle (code `N9DP`) auto-selects this shared profile and
