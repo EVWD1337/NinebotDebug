@@ -3,12 +3,12 @@ package com.reawork.tftpatcher;
 public final class PBreathProtocolSelfTest {
     public static void main(String[] args) {
         require(PBreathFirmware.ASSET.equals(
-                "DIS_v601_v4_Lighting_BLE_v14_Settings_TFT_R4_blueEncrypt.bin"),
+                "DIS_v601_v14_TFT_R5_gear_bridge_blueEncrypt.bin"),
                 "embedded DIS asset name");
         require(PBreathFirmware.SHA256.equals(
-                "77c36de59ecd2dcea6e660bf70fddbd4611982922536879fa5ba96feeff4fd5c"),
+                "d1d5a17734b53d4a38e77e3d46d79dac049e7cc15a127676b6bbc0bbe0b7725a"),
                 "embedded DIS asset checksum");
-        require(PBreathFirmware.SIZE == 392968, "embedded DIS asset size");
+        require(PBreathFirmware.SIZE == 393224, "embedded DIS asset size");
         equal("5AA5043E0170F0FF69B4A5", PBreathProtocol.setRequest(255, 105, 180));
         equal("5AA5043E0170F000000000", PBreathProtocol.resetRequest());
         equal("5AA5003E0170F0", PBreathProtocol.readRequest());

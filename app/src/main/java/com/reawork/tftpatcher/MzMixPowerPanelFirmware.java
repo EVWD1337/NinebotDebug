@@ -1,15 +1,16 @@
 package com.reawork.tftpatcher;
 
-/** Exact MZMIX2024 TFT v341 practical menu firmware package. */
+/** MZMIX2024 TFT menu firmware paired with the DIS gear bridge. */
 final class MzMixPowerPanelFirmware {
+    static final String LABEL = "TFT v20.2 档位联动版";
     static final String ASSET =
-            "TFT_Z019CYX25E8C8297_v341_practical_v19_4_blueEncrypt.bin";
+            "TFT_Z019CYX25E8C8297_v341_practical_v20_2_gear_bridge_blueEncrypt.bin";
     static final String SHA256 =
-            "3fe2124b494fe8e9a001c9b6fc512995f04c1e97057f73c4704e0db46cd1bed0";
+            "e3f5cb65efc22223859f8566849176151cc1e02caa570a92d02c31d95482faa2";
     static final String PLAIN_SHA256 =
-            "419e5c240ed4bc48df865ba0cf3a6203de6de9f69eba1df3fccb1715893c1684";
-    static final int SIZE = 1_812_784;
-    static final int PLAIN_SIZE = 1_812_780;
+            "37317a598933df9988132a7b7dee5d8a2dc9ed7795d104299125896fea8d5afe";
+    static final int SIZE = 1_841_544;
+    static final int PLAIN_SIZE = 1_841_540;
 
     private MzMixPowerPanelFirmware() { }
 }

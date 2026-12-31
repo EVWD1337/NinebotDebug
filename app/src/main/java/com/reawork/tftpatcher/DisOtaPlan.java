@@ -16,11 +16,11 @@ final class DisOtaPlan {
     private final byte[] firmware;
     private final List<Integer> offsets = new ArrayList<>();
 
-    DisOtaPlan(byte[] firmware, int mtu, boolean f90mProfile, String serial) {
+    DisOtaPlan(byte[] firmware, int mtu, boolean f90mProfile, String serial, boolean fastRequested) {
         this.firmware = firmware;
         // F90M advances the key only at a packet boundary divisible by 1024.
         locked = f90mProfile || VehicleModelCatalog.isF90mSerial(serial);
-        fast = !locked && mtu >= FAST_MIN_MTU;
+        fast = fastRequested && !locked && mtu >= FAST_MIN_MTU;
         int limit = fast ? FAST : STANDARD;
         for (int offset = 0; offset < firmware.length; ) {
             offsets.add(offset);
@@ -31,6 +31,10 @@ final class DisOtaPlan {
 
     int packetCount() {
         return offsets.size();
+    }
+
+    int offset(int index) {
+        return offsets.get(index);
     }
 
     byte[] packet(int index) {

@@ -25,6 +25,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.BiConsumer;
 
 final class VehicleBleClient {
     interface DisOtaListener {
@@ -66,6 +67,8 @@ final class VehicleBleClient {
     private static final int DIS_BEGIN_TIMEOUT_MS = 3000;
     private static final int DIS_WRITE_TIMEOUT_MS = 5000;
     private static final int DIS_CRC_TIMEOUT_MS = 5000;
+    private static final int DIS_IAP_MAX_ATTEMPTS = 5;
+    private static final long DIS_IAP_RETRY_DELAY_MS = 120;
     private static final int TFT_BEGIN_TIMEOUT_MS = 5000;
     private static final int TFT_WRITE_TIMEOUT_MS = 5000;
     private static final int TFT_CRC_TIMEOUT_MS = 5000;
@@ -731,6 +734,72 @@ final class VehicleBleClient {
         return frame.length == 7 && arg == 0;
     }
 
+    synchronized CompletableFuture<Void> uploadTftWallpaper(byte[] image, BiConsumer<String, Integer> progress) {
+        BluetoothGatt connection = gatt;
+        if (!authenticated || connection == null) return failedVoid("请先完成车辆认证。");
+        if (otaInProgress || pending != null) return failedVoid("请等待当前操作完成。");
+        if (negotiatedMtu < 160) return failedVoid("当前蓝牙连接无法发送壁纸分包，请重新连接后再试。");
+        otaInProgress = true;
+        CompletableFuture<Void> result = new CompletableFuture<>();
+        Thread thread = new Thread(() -> {
+            Exception failure = null;
+            try {
+                TftWallpaperProtocol.upload(new TftWallpaperProtocol.Transport() {
+                    @Override public void progress(String stage, int percent) {
+                        progress.accept(stage, percent);
+                    }
+
+                    @Override public byte[] request(int command, int index, byte[] data, int responseLength)
+                            throws Exception {
+                        return sendWallpaperFrame(connection, command, index, data, responseLength);
+                    }
+
+                    @Override public void pause(int milliseconds) throws InterruptedException {
+                        Thread.sleep(milliseconds);
+                    }
+                }, image);
+            } catch (Exception error) {
+                failure = error;
+            } finally {
+                synchronized (VehicleBleClient.this) {
+                    if (connection == gatt) otaInProgress = false;
+                }
+            }
+            if (failure == null) result.complete(null);
+            else result.completeExceptionally(failure);
+        }, "tft-wallpaper-upload");
+        thread.setDaemon(true);
+        thread.start();
+        return result;
+    }
+
+    private byte[] sendWallpaperFrame(BluetoothGatt connection, int command, int index, byte[] data, int responseLength)
+            throws Exception {
+        byte[] plain = TftWallpaperProtocol.tunnelFrame(command, index, data);
+        if (responseLength < 0) {
+            byte[] wire;
+            synchronized (this) {
+                if (connection != gatt || !authenticated) throw new IllegalStateException("蓝牙连接已改变。");
+                wire = encryption.encryptFrame(nextCounter(), plain);
+            }
+            writeWire(wire, IAP_GATT_CALLBACK_WAIT_MS, connection);
+            return null;
+        }
+        Pending request;
+        synchronized (this) {
+            if (connection != gatt || !authenticated) throw new IllegalStateException("蓝牙连接已改变。");
+            request = newPending(frame -> TftWallpaperProtocol.isTunnelReply(frame, command, responseLength),
+                    5000, false, false);
+        }
+        try {
+            sendEncryptedRequest(plain, request);
+            return TftWallpaperProtocol.unwrapTunnelReply(request.future.get(), command, responseLength);
+        } catch (Exception error) {
+            completeExceptionally(request, error);
+            throw error;
+        }
+    }
+
     CompletableFuture<TftWifiOtaClient.WifiInfo> readTftWifiInfo() {
         CompletableFuture<TftWifiOtaClient.WifiInfo> result = new CompletableFuture<>();
         if (!authenticated || otaInProgress || pending != null) {
@@ -845,6 +914,7 @@ final class VehicleBleClient {
     CompletableFuture<Void> startDisOta(
             byte[] firmware,
             boolean f90mProfile,
+            boolean fastRequested,
             DisOtaListener otaListener
     ) {
         if (!authenticated) {
@@ -863,7 +933,13 @@ final class VehicleBleClient {
         Thread thread = new Thread(() -> {
             try {
                 boostConnectionForOta(otaListener::onStage);
-                DisOtaPlan plan = new DisOtaPlan(firmware, negotiatedMtu, f90mProfile, vehicleSerial);
+                DisOtaPlan plan = new DisOtaPlan(
+                        firmware,
+                        negotiatedMtu,
+                        f90mProfile,
+                        vehicleSerial,
+                        fastRequested
+                );
                 runDisOta(firmware, plan, otaListener);
                 result.complete(null);
             } catch (Throwable error) {
@@ -1073,22 +1149,8 @@ final class VehicleBleClient {
             } catch (Exception ignored) {
             }
         }
-        boolean phyRequested = false;
-        if (Build.VERSION.SDK_INT >= 26) {
-            try {
-                activeGatt.setPreferredPhy(
-                        BluetoothDevice.PHY_LE_2M_MASK,
-                        BluetoothDevice.PHY_LE_2M_MASK,
-                        BluetoothDevice.PHY_OPTION_NO_PREFERRED
-                );
-                phyRequested = true;
-            } catch (Exception ignored) {
-            }
-        }
-        if (stageLogger != null && (priorityRequested || phyRequested)) {
-            stageLogger.accept("已启用高速 BLE 通道（High Priority"
-                    + (phyRequested ? " + 2M PHY" : "")
-                    + "，MTU=" + negotiatedMtu + "）");
+        if (stageLogger != null && priorityRequested) {
+            stageLogger.accept("BLE OTA 高优先级已启用，MTU=" + negotiatedMtu);
         }
         if (priorityRequested) {
             try {
@@ -1126,7 +1188,9 @@ final class VehicleBleClient {
                 "DIS OTA："
                         + (plan.fast
                         ? "224B 扇区对齐模式"
-                        : plan.locked ? "128B 标准模式（F90M 兼容锁定）" : "128B 标准模式")
+                        : plan.locked
+                        ? "128B 稳定模式（F90M 兼容锁定）"
+                        : "128B 稳定模式")
                         + "，size=" + firmware.length + "，packets=" + packetCount
         );
 
@@ -1134,14 +1198,15 @@ final class VehicleBleClient {
                 .order(ByteOrder.LITTLE_ENDIAN)
                 .putInt(firmware.length)
                 .array();
-        byte[] beginResponse = sendBoardIapAndWait(
+        byte[] beginResponse = sendDisIapWithRetry(
                 DIS_BOARD_ID,
                 CMD_IAP_BEGIN,
                 0,
                 beginPayload,
                 DIS_BEGIN_TIMEOUT_MS,
                 "DIS IAP BEGIN",
-                -1
+                -1,
+                otaListener
         );
         requireIapSuccess(beginResponse, "DIS IAP BEGIN");
 
@@ -1150,15 +1215,21 @@ final class VehicleBleClient {
         long lastProgressAtMs = 0L;
         for (int packetIndex = 0; packetIndex < packetCount; packetIndex++) {
             byte[] chunk = plan.packet(packetIndex);
+            int offset = plan.offset(packetIndex);
+            String packetStage = "DIS IAP WRITE " + (packetIndex + 1)
+                    + "/" + packetCount
+                    + " offset=0x" + String.format(Locale.US, "%X", offset)
+                    + " len=" + chunk.length;
 
-            byte[] response = sendBoardIapAndWait(
+            byte[] response = sendDisIapWithRetry(
                     DIS_BOARD_ID,
                     CMD_IAP_WRITE,
                     packetIndex & 0xFF,
                     chunk,
                     DIS_WRITE_TIMEOUT_MS,
-                    "DIS IAP WRITE " + (packetIndex + 1),
-                    -1
+                    packetStage,
+                    -1,
+                    otaListener
             );
             int status = response[6] & 0xFF;
             if (status == 5 && retryCount < 3) {
@@ -1177,7 +1248,6 @@ final class VehicleBleClient {
                                 + "，index=" + packetIndex
                 );
             }
-
             retryCount = 0;
             int completed = packetIndex + 1;
             int percent = Math.min(99, (int) (completed * 100L / packetCount));
@@ -1197,14 +1267,15 @@ final class VehicleBleClient {
                 .order(ByteOrder.LITTLE_ENDIAN)
                 .putInt(crc)
                 .array();
-        byte[] crcResponse = sendBoardIapAndWait(
+        byte[] crcResponse = sendDisIapWithRetry(
                 DIS_BOARD_ID,
                 CMD_IAP_CRC,
                 0,
                 crcPayload,
                 DIS_CRC_TIMEOUT_MS,
                 "DIS IAP CRC",
-                -1
+                -1,
+                otaListener
         );
         requireIapSuccess(crcResponse, "DIS IAP CRC");
 
@@ -1220,6 +1291,57 @@ final class VehicleBleClient {
         otaListener.onStage("DIS OTA 完成；若蓝牙断开，等待仪表重启");
     }
 
+    private byte[] sendDisIapWithRetry(
+            int boardId,
+            int command,
+            int index,
+            byte[] data,
+            int timeoutMs,
+            String stage,
+            int minimumAckIndex,
+            DisOtaListener otaListener
+    ) throws Exception {
+        for (int attempt = 1; attempt <= DIS_IAP_MAX_ATTEMPTS; attempt++) {
+            try {
+                return sendBoardIapAndWait(
+                        boardId,
+                        command,
+                        index,
+                        data,
+                        timeoutMs,
+                        stage,
+                        minimumAckIndex,
+                        false
+                );
+            } catch (Exception error) {
+            if (!isDisIapTimeout(error)
+                        || attempt == DIS_IAP_MAX_ATTEMPTS) {
+                    throw new IllegalStateException(
+                            stage + " 失败（尝试 " + attempt + "/" + DIS_IAP_MAX_ATTEMPTS + "）",
+                            error
+                    );
+                }
+                otaListener.onStage(
+                        stage + " 未确认，保持连接重试 " + (attempt + 1)
+                                + "/" + DIS_IAP_MAX_ATTEMPTS
+                );
+                Thread.sleep(DIS_IAP_RETRY_DELAY_MS);
+            }
+        }
+        throw new IllegalStateException(stage + " 重试状态异常");
+    }
+
+    private static boolean isDisIapTimeout(Throwable error) {
+        Throwable current = error;
+        while (current != null) {
+            if (current instanceof TimeoutException) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
+    }
+
     private byte[] sendBoardIapAndWait(
             int boardId,
             int command,
@@ -1229,6 +1351,28 @@ final class VehicleBleClient {
             String stage,
             int minimumAckIndex
     ) throws Exception {
+        return sendBoardIapAndWait(
+                boardId,
+                command,
+                index,
+                data,
+                timeoutMs,
+                stage,
+                minimumAckIndex,
+                true
+        );
+    }
+
+    private byte[] sendBoardIapAndWait(
+            int boardId,
+            int command,
+            int index,
+            byte[] data,
+            int timeoutMs,
+            String stage,
+            int minimumAckIndex,
+            boolean disconnectOnTimeout
+    ) throws Exception {
         Pending request = newPending(
                 frame -> frame.length >= 7
                         && frame[3] == (boardId & 0xFF)
@@ -1236,7 +1380,8 @@ final class VehicleBleClient {
                         && isIapAckCommand(frame[5])
                         && isMatchingIapAck(frame, minimumAckIndex),
                 timeoutMs,
-                false
+                false,
+                disconnectOnTimeout
         );
         try {
             sendEncryptedRequest(
@@ -1894,6 +2039,10 @@ final class VehicleBleClient {
                 clearWriteInProgress();
                 if (status != BluetoothGatt.GATT_SUCCESS) {
                     listener.onLog("GATT write status=" + status);
+                    Pending request = pending;
+                    if (request != null && !request.future.isDone()) {
+                        completeExceptionally(request, new GattWriteException(status));
+                    }
                 }
             }
         }
@@ -2052,6 +2201,12 @@ final class VehicleBleClient {
             this.predicate = predicate;
             this.initial = initial;
             this.connection = connection;
+        }
+    }
+
+    private static final class GattWriteException extends Exception {
+        GattWriteException(int status) {
+            super("BLE GATT 写入失败，status=" + status);
         }
     }
 

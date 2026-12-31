@@ -46,10 +46,10 @@ IAP 写入、固件回滚和常用诊断功能。
   不新增固件文件；`F90M / 老款 FZMix` 方案更名为 `F90M / Fz110 / 老款 FZMix`，
   原厂与解速固件别名同步更新。
 - `NZMIX` 车型方案可手动选择。DIS 原厂恢复使用用户提供的 V1.3.14。V1.3.14 displayv4 由 Zeus 提供。「加速紫色爆闪解25」标注为第三方用户上传。
-- MZMIX2024 菜单配套固件更新为 DIS v14 TFT R4 和 TFT v341 实用布局 v19.4，必须配套刷写才能与车辆设置菜单通讯。
+- MZMIX2024 菜单配套固件为 DIS v14 TFT R5 和 TFT v341 v20.2 档位联动版，需配套刷写才能使用车辆设置与档位联动。
 - `F90M / Fz110 / 老款 FZMix` 方案可手动选择，包含 DIS V2.5.11 原厂恢复及第三方速度固件，尚未实车刷写验证。
 - 新增 MZMIX2024 P 档灯、行车灯及功率爆闪设置，支持 1–10 Hz 灯效和开机后重置的 25 km/h 显示切换，其他型号隐藏灯光区域。
-- MZMIX2024 TFT v341 v19.4 菜单固件使用独立 TFT 写入入口。
+- MZMIX2024 TFT v341 v20.2 档位联动固件使用独立 TFT 写入入口。
 - `VZ MIX` V3.2.7、`MZ1 30` V2.0.4 车型方案可手动选择，分别提供原厂与解速固件，MZ1 30 解速固件含 KW 显示。均标注为第三方用户上传。
 - 设置和贡献人员使用独立页面，整页横向滑动切换。
 - 全部应用页面使用统一深色配色、自绘调色与自定义控件；固件操作按用途折叠。
@@ -72,11 +72,11 @@ app/src/main/java/com/reawork/tftpatcher/VehicleModelCatalog.java
 ## 当前版本
 
 ```text
-versionCode 86
-versionName 2.9.2
+versionCode 87
+versionName 2.9.3
 ```
 
-2.9.2 新增 Fz110 适配及 F2z 110 Max 灯效工具，更新 MZMIX2024 TFT，修复 F90M 固件传输。
+2.9.3 更新 MZMIX2024 DIS 与 TFT 档位联动配套固件。
 
 ### 开屏寻犬通知
 
@@ -97,12 +97,12 @@ versionName 2.9.2
 `version.json` 指向 GitHub 的最新发布页；寻犬通知字段由 Gitee 配置控制。
 
 MZMIX2024 的 DIS 推荐项为原厂恢复和速度解锁。速度解锁只修改仪表速度显示上限。
-DIS 时间电压变体已移除，菜单固件使用 TFT v19.4 与 DIS v14 TFT R4 配套组合。
+菜单固件使用 TFT v20.2 与 DIS v14 TFT R5 档位联动配套组合。
 
 固件下拉框提供：
 
 ```text
-MZMIX2024 -> DIS 原厂恢复 / 速度解锁、DIS v14 TFT R4、TFT v19.4 菜单固件
+MZMIX2024 -> DIS 原厂恢复 / 速度解锁、DIS v14 TFT R5 / TFT v20.2 档位联动配套固件
 MZ3 30 -> MZ3 30 v2.37.8412
 FZ330 -> FZ330 DIS 61358
 Fz3 110 -> Fz3 110 DIS v14.1.11

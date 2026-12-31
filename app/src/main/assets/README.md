@@ -9,7 +9,7 @@ confirming that the model, board target and hash are correct.
 ```text
 DIS_WMDLB25FKA0960_v601_blueEncrypt.bin
 DIS_WMDLB25FKA0960_v601_speed.bin
-DIS_v601_v4_Lighting_BLE_v14_Settings_TFT_R4_blueEncrypt.bin
+DIS_v601_v14_TFT_R5_gear_bridge_blueEncrypt.bin
 MZ3_30_original.bin
 MZ3_30_speed.bin
 MZ3_30_speed_toggle.bin
@@ -26,7 +26,7 @@ MZMIX25_stock.bin
 MZMIX25_speed.bin
 MZMAX2025_DIS_candidate.bin
 TFT_Z019CYX25E8C8297_v341_blueEncrypt.bin
-TFT_Z019CYX25E8C8297_v341_practical_v19_4_blueEncrypt.bin
+TFT_Z019CYX25E8C8297_v341_practical_v20_2_gear_bridge_blueEncrypt.bin
 F2Z_110MAX_TFT_v342.bin
 F2Z_DIS_v865_stock.bin
 F2Z_DIS_v865_rescue.bin
@@ -142,13 +142,13 @@ still read the exact filenames above from this directory.
 
 The removed boot-animation packages are intentionally not included.
 
-The MZMIX2024 lighting button uses `DIS_v601_v4_Lighting_BLE_v14_Settings_TFT_R4_blueEncrypt.bin`
-(392968 bytes; SHA-256 `77c36de59ecd2dcea6e660bf70fddbd4611982922536879fa5ba96feeff4fd5c`).
+The MZMIX2024 DIS firmware button uses `DIS_v601_v14_TFT_R5_gear_bridge_blueEncrypt.bin`
+(393224 bytes, SHA-256 `d1d5a17734b53d4a38e77e3d46d79dac049e7cc15a127676b6bbc0bbe0b7725a`).
 It keeps rainbow mode, alternates running-light colors globally, and supports a
 1–10 Hz strobe rate for P, running-light, and power-trigger effects.
 Power-trigger single-color modes use the selected primary color for every
-running-light marker. Version 14 R4 supports vehicle settings communication
-with the matching TFT v19.4 menu firmware.
+running-light marker. The DIS v14 TFT R5 gear bridge pairs with the TFT v20.2
+gear bridge for vehicle settings, wallpaper uploads, and gear-button integration.
 
 F7 v2 enables the display fix: ON removes the 25 km/h cap and OFF applies it
 before unit conversion. It starts off, uses RAM only, and resets to off on every
@@ -270,16 +270,19 @@ MZ1_30_DIS_v2_0_4_speed_kw.bin (367104 bytes)
   SHA-256: af40988b50df9ca53ca9f7d3587661e673ca4394d25ab6a44b678f5dbd1028d5
 ```
 
-The MZMIX2024 TFT v341 practical menu v19.4 package is exposed only for the
+The MZMIX2024 TFT v341 practical menu v20.2 gear-bridge package is exposed only for the
 MZMIX2024 profile:
 
 ```text
-TFT_Z019CYX25E8C8297_v341_practical_v19_4_blueEncrypt.bin
-  1812784 bytes
-  SHA-256: 3fe2124b494fe8e9a001c9b6fc512995f04c1e97057f73c4704e0db46cd1bed0
+TFT_Z019CYX25E8C8297_v341_practical_v20_2_gear_bridge_blueEncrypt.bin
+  1841544 bytes
+  SHA-256: e3f5cb65efc22223859f8566849176151cc1e02caa570a92d02c31d95482faa2
 ```
 
-This TFT firmware must be flashed together with DIS v14 TFT R4 for vehicle
-settings communication. The supplied paired-firmware test covers simulated
-register reads, writes and readback confirmation. On-vehicle communications
-remain unverified.
+Flash both gear-bridge packages to use vehicle settings and gear-button integration.
+Vehicle testing of this pair is pending.
+
+The wallpaper button opens the system photo gallery. Before upload, the image
+can be moved with one finger and zoomed with two fingers inside the 120×145
+portrait preview. The selected crop is encoded and uploaded only after tapping
+“使用此区域”.

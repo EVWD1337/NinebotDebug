@@ -82,6 +82,9 @@ final class AppDialog extends Dialog {
                 body.addView(row, new LinearLayout.LayoutParams(-1, -2));
             }
         }
+        if (builder.contentView != null) {
+            body.addView(builder.contentView, new LinearLayout.LayoutParams(-1, -2));
+        }
         content.addView(body);
         LinearLayout actions = AppUi.column(context);
         boolean hasButtons = builder.positive != null || builder.negative != null || builder.neutral != null;
@@ -160,6 +163,7 @@ final class AppDialog extends Dialog {
     static final class Builder {
         private final Context context;
         private CharSequence title, message, positive, negative, neutral;
+        private View contentView;
         private CharSequence[] items;
         private DialogInterface.OnClickListener positiveListener, negativeListener, neutralListener, itemListener;
         private DialogInterface.OnCancelListener cancelListener;
@@ -169,6 +173,7 @@ final class AppDialog extends Dialog {
         Builder(Context context, int ignoredTheme) { this(context); }
         Builder setTitle(CharSequence value) { title = value; return this; }
         Builder setMessage(CharSequence value) { message = value; return this; }
+        Builder setView(View value) { contentView = value; return this; }
         Builder setPositiveButton(CharSequence text, DialogInterface.OnClickListener listener) { positive = text; positiveListener = listener; return this; }
         Builder setNegativeButton(CharSequence text, DialogInterface.OnClickListener listener) { negative = text; negativeListener = listener; return this; }
         Builder setNeutralButton(CharSequence text, DialogInterface.OnClickListener listener) { neutral = text; neutralListener = listener; return this; }

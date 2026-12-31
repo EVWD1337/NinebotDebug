@@ -20,7 +20,7 @@ import android.widget.TextView;
 public final class SplashActivity extends Activity {
     private static final String TAG = "NinebotUpdate";
     private static final long VERSION_CHECK_HARD_TIMEOUT_MS = 6000L;
-    private static final int RELEASE_ANNOUNCEMENT_VERSION = 85;
+    private static final int RELEASE_ANNOUNCEMENT_VERSION = 87;
     private static final String RELEASE_ANNOUNCEMENT_PREFS = "release_announcement";
     private static final String LAST_ANNOUNCED_VERSION = "last_announced_version";
     private boolean transitionStarted;
@@ -168,8 +168,8 @@ public final class SplashActivity extends Activity {
         if (releaseAnnouncementDialog != null && releaseAnnouncementDialog.isShowing()) return;
         AppDialog dialog = new AppDialog.Builder(this)
                 .setTitle(BuildConfig.VERSION_NAME + " 更新公告")
-                .setMessage("更新 MZMIX2024 菜单固件，TFT v19.4 需与 DIS v14 TFT R4 配套刷写。\n"
-                        + "新增 VZ MIX 和 MZ1 30 第三方固件，以及九号调试故障风格开屏动画。")
+                .setMessage("更新 MZMIX2024 档位联动固件。\n"
+                        + MzMixPowerPanelFirmware.LABEL + "与" + PBreathFirmware.LABEL + "需配套刷写。")
                 .setPositiveButton("知道了", (ignored, which) -> {
                     getSharedPreferences(RELEASE_ANNOUNCEMENT_PREFS, MODE_PRIVATE).edit()
                             .putInt(LAST_ANNOUNCED_VERSION, BuildConfig.VERSION_CODE)

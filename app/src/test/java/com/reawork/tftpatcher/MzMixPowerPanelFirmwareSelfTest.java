@@ -32,7 +32,7 @@ public final class MzMixPowerPanelFirmwareSelfTest {
         int imageSize = readIntLE(plain, 0x0c);
         int headerSize = readIntLE(plain, 0x18);
         require(headerSize == 1024, "TFT header size");
-        require(imageSize == 1_811_756, "TFT image size");
+        require(imageSize == MzMixPowerPanelFirmware.PLAIN_SIZE - 1024, "TFT image size");
         require(headerSize + imageSize == plain.length, "TFT payload length");
         System.out.println("MzMixPowerPanelFirmwareSelfTest PASS (" + assertions + " assertions)");
     }

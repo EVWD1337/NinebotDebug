@@ -47,6 +47,11 @@ final class UiIconView extends View {
             case "check": path(canvas, 5, 12, 10, 17, 19, 7); break;
             case "search": canvas.drawCircle(10.5f, 10.5f, 6, paint); line(canvas, 15, 15, 20, 20); break;
             case "bluetooth": path(canvas, 8, 7, 17, 16, 12, 21, 12, 3, 17, 8, 8, 17); break;
+            case "display":
+                canvas.drawRoundRect(new RectF(3, 5, 21, 17), 2.5f, 2.5f, paint);
+                line(canvas, 12, 17, 12, 20);
+                line(canvas, 8, 20, 16, 20);
+                break;
             case "vehicle": case "scooter": case "home":
                 canvas.drawCircle(5.5f, 17.5f, 3, paint); canvas.drawCircle(18.5f, 17.5f, 3, paint);
                 path(canvas, 5.5f, 17.5f, 12, 17.5f, 15.5f, 6, 18.5f, 17.5f);

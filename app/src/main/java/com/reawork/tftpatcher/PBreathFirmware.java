@@ -1,10 +1,11 @@
 package com.reawork.tftpatcher;
 
-/** Exact embedded DIS v14 TFT R4 firmware identity. */
+/** MZMIX2024 DIS firmware paired with the TFT gear bridge. */
 final class PBreathFirmware {
-    static final String ASSET = "DIS_v601_v4_Lighting_BLE_v14_Settings_TFT_R4_blueEncrypt.bin";
-    static final String SHA256 = "77c36de59ecd2dcea6e660bf70fddbd4611982922536879fa5ba96feeff4fd5c";
-    static final int SIZE = 392968;
+    static final String LABEL = "DIS v14 TFT R5 档位联动版";
+    static final String ASSET = "DIS_v601_v14_TFT_R5_gear_bridge_blueEncrypt.bin";
+    static final String SHA256 = "d1d5a17734b53d4a38e77e3d46d79dac049e7cc15a127676b6bbc0bbe0b7725a";
+    static final int SIZE = 393224;
 
     private PBreathFirmware() {
     }

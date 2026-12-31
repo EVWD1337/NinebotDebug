@@ -48,9 +48,10 @@ public final class F90mDisOtaSelfTest {
 
     private static void verifyFraming(String tag, byte[] firmware) throws Exception {
         for (int mtu : new int[]{185, 239, 240, 517}) {
-            DisOtaPlan profile = new DisOtaPlan(firmware, mtu, true, null);
-            DisOtaPlan serial = new DisOtaPlan(firmware, mtu, false, " n9df0000000000 ");
-            DisOtaPlan other = new DisOtaPlan(firmware, mtu, false, "36DB0000000000");
+            DisOtaPlan profile = new DisOtaPlan(firmware, mtu, true, null, true);
+            DisOtaPlan serial = new DisOtaPlan(firmware, mtu, false, " n9df0000000000 ", true);
+            DisOtaPlan other = new DisOtaPlan(firmware, mtu, false, "36DB0000000000", true);
+            DisOtaPlan standard = new DisOtaPlan(firmware, mtu, false, "36DB0000000000", false);
 
             require(profile.locked && serial.locked && !other.locked, tag + " profile/serial lock MTU=" + mtu);
             require(!profile.fast && !serial.fast, tag + " F90M never enters 224B fast mode MTU=" + mtu);
@@ -60,6 +61,8 @@ public final class F90mDisOtaSelfTest {
 
             require(other.fast == (mtu >= 240), tag + " non-F90M keeps MTU policy");
             require(other.packetCount() == (mtu >= 240 ? 481 : 811), tag + " non-F90M packet count");
+            require(standard.packetCount() == 811 && !standard.fast,
+                    tag + " explicit standard mode stays 128B");
             if (other.fast) {
                 verifyFast224Reassembly(tag, firmware, other);
             } else {

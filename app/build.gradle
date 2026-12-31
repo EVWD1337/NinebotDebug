@@ -16,8 +16,8 @@ android {
         applicationId "com.reawork.tftpatcher"
         minSdk 26
         targetSdk 34
-        versionCode 86
-        versionName "2.9.2"
+        versionCode 87
+        versionName "2.9.3"
     }
 
     signingConfigs {
@@ -32,6 +32,10 @@ android {
     }
 
     buildTypes {
+        debugver {
+            initWith debug
+            applicationIdSuffix ".debugver"
+        }
         release {
             minifyEnabled false
             if (keystorePropertiesFile.exists()) {
@@ -51,6 +55,10 @@ android {
     }
 
     androidResources {
-        ignoreAssetsPattern "*.md:TFT_Z019CYX25E8C8297_v341_voltage_native91_v14_blueEncrypt.bin:TFT_Z019CYX25E8C8297_v341_voltage_native91_v14_diag_blueEncrypt.bin"
+        ignoreAssetsPattern("*.md:TFT_Z019CYX25E8C8297_v341_voltage_native91_v14_blueEncrypt.bin:TFT_Z019CYX25E8C8297_v341_voltage_native91_v14_diag_blueEncrypt.bin" +
+                ":DIS_v601_v4_Lighting_BLE_v14_Settings_TFT_Wallpaper_R5_blueEncrypt.bin" +
+                ":TFT_Z019CYX25E8C8297_v341_practical_v20_0_blueEncrypt.bin" +
+                ":TFT_Z019CYX25E8C8297_v341_practical_v20_1_blueEncrypt.bin" +
+                ":TFT_Z019CYX25E8C8297_v341_practical_v20_2_blueEncrypt.bin")
     }
 }
