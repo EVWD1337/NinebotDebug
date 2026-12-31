@@ -264,8 +264,9 @@ page and ready state; mode B ignores ready and only requires speed != 0. Hold
 left turn + hazard + upshift for 2 seconds to toggle modes (headlight must be
 manually on; the toggle is rejected if upshift actually changes gear). It
 returns to stock display after one second stopped or when mode A leaves the
-stock range page. v9 moves all hook code out of the .data source region, which
-fixes the v6-v8 corruption that broke cloud battery/ride reporting.
+stock range page. v9 moves all hook code out of the .data source region, eliminating
+the v6-v8 RAM corruption risk; whether that corruption directly caused
+the reported cloud battery/ride anomalies still needs on-vehicle validation.
 v9 has not been on-vehicle tested; v6 was previously tested on an F90, while
 v7 and v8 were never flashed. F90M, Fz110, older FZMix and other models were
 not individually on-vehicle tested. Flashing carries risk; confirm the

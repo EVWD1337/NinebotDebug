@@ -214,7 +214,7 @@ public final class VehicleHandshakeActivity extends Activity implements VehicleB
             "0439174f95eb1185069886b45414d396f0d264f7b8d0c57d1c84c57fe8b2048f";
     private static final int F90M_DIS_POWER_SIZE = 104144;
     private static final String F90M_DIS_POWER_NOTICE =
-            "v9 修复了 v6-v8 导致云端电量/轨迹上报异常的问题；v9 尚未实车验证（此前 v6 曾实车测试，v7/v8 未上车），其他型号未测试；刷机有风险，请确认仪表型号并保留原厂恢复固件。";
+            "v9 修复了 v6-v8 把补丁代码放在 .data 源区、启动时覆盖 RAM 的问题；其与云端上报异常是否直接相关仍需实车验证。v9 尚未实车验证（此前 v6 曾实车测试，v7/v8 未上车），其他型号未测试；刷机有风险，请确认仪表型号并保留原厂恢复固件。";
     private static final String VZMIX_DIS_STOCK_ASSET = "VZMIX_DIS_v3_2_7_stock.bin";
     private static final String VZMIX_DIS_STOCK_SHA256 =
             "c6fec3c61b19a26b4b8e0c13e858a9d1d9ef21780ac816309944a8869b08734c";
